@@ -1,0 +1,4 @@
+# Runtime dependencies of sentinel-executor. Compile with `make lock`.
+fastapi
+uvicorn[standard]
+pydantic>=2

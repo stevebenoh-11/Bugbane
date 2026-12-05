@@ -1,0 +1,5 @@
+# Runtime dependencies of sentinel-brain. Compile with `make lock`.
+fastapi
+uvicorn[standard]
+pydantic>=2
+httpx

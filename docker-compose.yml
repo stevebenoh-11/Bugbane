@@ -1,0 +1,88 @@
+# Sentinel local stack. Phase 0: control-plane skeleton only.
+# Phase 1 adds ShopLite (gateway, orders, payments, inventory, shop-db, redis, loadgen) on shopnet
+# and Prometheus on both networks. Phase 2 adds docker-socket-proxy. Phase 7 adds the dashboard.
+name: sentinel
+
+x-python-healthcheck: &python-healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 10s
+
+services:
+  # Sentinel's own containers have fixed names (the resilience demo runs `docker kill sentinel-brain`).
+  # ShopLite services must NOT set container_name: scale_out needs several replicas.
+  sentinel-db:
+    image: postgres:16.16-alpine
+    container_name: sentinel-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - sentinel-db-data:/var/lib/postgresql/data
+    networks: [sentinelnet]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  sentinel-brain:
+    build: ./sentinel_brain
+    image: sentinel-brain:dev
+    container_name: sentinel-brain
+    environment:
+      SENTINEL_ENV: ${SENTINEL_ENV}
+      LOG_LEVEL: ${LOG_LEVEL}
+      AUTONOMY_MODE: ${AUTONOMY_MODE}
+      SENTINEL_DB_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@sentinel-db:5432/${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      EXECUTOR_URL: http://sentinel-executor:8100
+      EXECUTOR_SHARED_SECRET: ${EXECUTOR_SHARED_SECRET}
+      LLM_PROVIDER: ${LLM_PROVIDER}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      LLM_MODEL_RCA: ${LLM_MODEL_RCA}
+      LLM_MODEL_FAST: ${LLM_MODEL_FAST}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL}
+      LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD}
+      CHAOS_ENABLED: ${CHAOS_ENABLED}
+      CHAOS_TOKEN: ${CHAOS_TOKEN}
+    volumes:
+      - ./config:/app/config:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [sentinelnet]
+    depends_on:
+      sentinel-db:
+        condition: service_healthy
+    healthcheck:
+      <<: *python-healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+    restart: unless-stopped
+
+  sentinel-executor:
+    build: ./sentinel_executor
+    image: sentinel-executor:dev
+    container_name: sentinel-executor
+    # Least privilege: only what the executor needs. No LLM key, no DB credentials, no published port.
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL}
+      EXECUTOR_SHARED_SECRET: ${EXECUTOR_SHARED_SECRET}
+    expose:
+      - "8100"
+    networks: [sentinelnet]
+    healthcheck:
+      <<: *python-healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3)"]
+    restart: unless-stopped
+
+networks:
+  sentinelnet:
+  shopnet:
+
+volumes:
+  sentinel-db-data:

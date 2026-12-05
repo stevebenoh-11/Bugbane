@@ -1,0 +1,28 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# node
+node_modules/
+dashboard/dist/
+dashboard/coverage/
+playwright-report/
+test-results/
+
+# eval artifacts (reports are committed under docs/)
+eval/runs/
+
+# local tool state
+.claude/settings.local.json
+*.log

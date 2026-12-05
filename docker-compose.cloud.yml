@@ -1,0 +1,4 @@
+# Cloud VM overrides, used as: docker compose -f docker-compose.yml -f docker-compose.cloud.yml up -d
+# Phase 11 fills this in: Caddy (automatic HTTPS on <domain> or <ip>.sslip.io) in front of the
+# dashboard and brain, brain port no longer published, CHAOS_ENABLED restricted to admins.
+services: {}
