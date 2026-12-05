@@ -208,3 +208,17 @@ async def test_log_collector_follows_reconnects_and_cancels() -> None:
     await collector.sync([container("a", running=False)])  # a stopped, b gone
     assert collector.followed == []
     await collector.stop()
+
+
+def test_an_idle_stream_closed_by_the_proxy_is_not_a_failure() -> None:
+    # Live: the socket proxy closes redis' quiet follow stream every ~10 min, which kept the
+    # logs collector (and /api/health) "degraded" although nothing was wrong.
+    from sentinel_brain.collectors.logs import idle_close
+
+    closed = RuntimeError(
+        "DockerError(\"log stream failed: RemoteProtocolError('peer closed connection without"
+        " sending complete message body (incomplete chunked read)')\")"
+    )
+    assert idle_close(closed)
+    assert not idle_close(RuntimeError("DockerError('404 no such container')"))
+    assert not idle_close(PermissionError("socket proxy denied /containers/x/logs"))

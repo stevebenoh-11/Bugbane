@@ -90,6 +90,9 @@ def test_record_deploy_and_following_start() -> None:
     assert started is not None and started.kind == "start"
     first = tracker.record_deploy(T0, "orders", "v3")
     assert first.detail == "v3"
+    # A redeploy of the running version (chaos reset) says so (live INC-0015).
+    again = tracker.record_deploy(T0 + timedelta(seconds=90), "payments", "v2")
+    assert again.detail == "v2 → v2"
     assert deploy in tracker.recent(T0 + timedelta(seconds=120))
 
 

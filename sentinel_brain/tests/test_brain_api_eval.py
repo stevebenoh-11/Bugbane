@@ -62,10 +62,11 @@ async def get(app: FastAPI, token: str | None = None) -> httpx.Response:
         return await c.get("/api/eval/latest")
 
 
-async def test_before_the_first_run_is_404(tmp_path: Path) -> None:
+async def test_before_the_first_run_is_null(tmp_path: Path) -> None:
+    # A normal state, not an error: the dashboard shows "no run yet" without a 404 in the console.
     resp = await get(make_app(tmp_path / "missing"))
-    assert resp.status_code == 404
-    assert resp.json()["error"]["code"] == "not_found"
+    assert resp.status_code == 200
+    assert resp.json() is None
 
 
 async def test_serves_latest_in_the_api_shape_without_raw_runs(tmp_path: Path) -> None:

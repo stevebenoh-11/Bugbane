@@ -287,3 +287,13 @@ def test_ws_is_open_when_auth_is_disabled() -> None:
         client.websocket_connect("/ws") as ws,
     ):
         assert ws.receive_json()["type"] == "metrics.tick"
+
+
+def test_auth_config_is_public_and_reports_whether_login_is_needed() -> None:
+    # The dashboard probes this before signing in, so the login page logs no 401.
+    with TestClient(make_app()) as c:
+        resp = c.get("/api/auth/config")
+        assert resp.status_code == 200
+        assert resp.json() == {"auth_required": True}
+    with TestClient(make_app(make_state().settings)) as c:
+        assert c.get("/api/auth/config").json() == {"auth_required": False}

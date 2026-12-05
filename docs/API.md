@@ -7,8 +7,8 @@ code change and a `docs/DECISIONS.md` entry.
 
 - **Base URL:** `http://localhost:8000` locally; `https://<host>` behind Caddy in the cloud. All REST paths
   start with `/api`.
-- **Auth:** `Authorization: Bearer <JWT>` from `POST /api/auth/login`. Only `/api/health` and
-  `/api/auth/login` are public. WebSocket: `/ws?token=<JWT>`.
+- **Auth:** `Authorization: Bearer <JWT>` from `POST /api/auth/login`. Only `/api/health`,
+  `/api/auth/login` and `/api/auth/config` are public. WebSocket: `/ws?token=<JWT>`.
 - **Roles:** `viewer` < `operator` < `admin`. A role can call everything a lower role can. The table below
   gives the minimum role. (Solo build: a single `admin` user is seeded; roles still live in the JWT, D-002.)
 - **Time:** ISO-8601 UTC strings, e.g. `"2026-12-05T10:15:30Z"`. Durations are seconds (`*_s`) or
@@ -38,6 +38,7 @@ code change and a `docs/DECISIONS.md` entry.
 | Method | Path | Min role | Phase |
 |---|---|---|---|
 | POST | `/api/auth/login` | public | 5 |
+| GET | `/api/auth/config` | public | 5 |
 | GET | `/api/health` | public | 0 |
 | GET | `/api/services` | viewer | 2 |
 | GET | `/api/services/{name}/metrics` | viewer | 2 |
@@ -75,6 +76,10 @@ missing optional fields.
 ---
 
 ## Auth
+
+### `GET /api/auth/config`
+`{"auth_required": true}`: whether a login is needed (false when the brain runs without auth
+secrets, D-045). The dashboard probes it before signing in, so the login page makes no 401 call.
 
 ### `POST /api/auth/login`
 Request:
@@ -679,7 +684,7 @@ brain writes `brain.resumed` (actor `remediation`, payload `{"incidents": {"INC-
   }
 }
 ```
-`404 not_found` before the first eval run; `503 dependency_unavailable` (`details.component:
+`200` with a `null` body before the first eval run; `503 dependency_unavailable` (`details.component:
 "eval"`) when the results file is unreadable or malformed. (Numbers above are illustrative only.)
 Optional fields added by the harness (Phase 10, D-073): `status` (`completed` | `aborted` |
 `not_started`), `started_at`, `notes` (caveats, e.g. AI mode ran without a working LLM),

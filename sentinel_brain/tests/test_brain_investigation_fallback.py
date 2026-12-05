@@ -173,3 +173,23 @@ def test_clean_stop_is_not_a_crash() -> None:
     d = fallback_diagnosis(ctx, store_now(precollect(ctx, w.store, CATALOG)), reason="disabled")
     assert d.top is not None
     assert (d.top.root_service, d.top.category) == ("inventory", "dependency_failure")
+
+
+def test_same_version_redeploy_is_not_a_bad_deployment() -> None:
+    # Live INC-0015: chaos reset redeployed payments v1 -> v1 and the fallback blamed "the new
+    # version". A redeploy of the running version introduces no code and is never the cause.
+    _, ctx = s3()
+    same = tuple(
+        dataclasses.replace(c, detail="v1 → v1") if c.kind in {"deploy", "version_change"} else c
+        for c in ctx.changes
+    )
+    d, _ = _diagnose(s3, changes=same)
+    assert d.top is not None
+    assert d.top.category != "bad_deployment"
+
+
+def test_same_version_detection() -> None:
+    from sentinel_brain.investigation.fallback import same_version
+
+    assert same_version("v1 → v1") and same_version("v2->v2")
+    assert not same_version("v1 → v2") and not same_version("v1") and not same_version("")

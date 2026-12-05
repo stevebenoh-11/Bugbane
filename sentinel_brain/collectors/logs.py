@@ -92,6 +92,19 @@ def split_docker_timestamp(line: str) -> tuple[int | None, str]:
     return None, line
 
 
+_IDLE_CLOSE_MARKERS: Final = (
+    "peer closed connection without sending complete message body",
+    "RemoteProtocolError",
+    "Server disconnected",
+)
+
+
+def idle_close(exc: BaseException) -> bool:
+    """True when a follow stream was closed by the other side (proxy idle timeout), not broken."""
+    text = repr(exc)
+    return any(m in text for m in _IDLE_CLOSE_MARKERS)
+
+
 @dataclass(slots=True)
 class _Follower:
     container: ContainerSample
@@ -179,6 +192,8 @@ class LogCollector:
                         if nanos > f.last_ns:
                             f.last_ns, f.seen = nanos, set()
                         f.seen.add(text)
+                    if not received:
+                        f.failures = 0  # the stream works again
                     received = True
                     f.lines += 1
                     self._handle(f.container, text, nanos)
@@ -186,8 +201,17 @@ class LogCollector:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                f.failures += 1
-                log.warning("log stream of %s failed: %r", f.container.container, exc)
+                if idle_close(exc):
+                    # The socket proxy drops idle follow streams (a quiet container such as
+                    # redis logs nothing for minutes): reconnect, but it is not a failure.
+                    f.failures = 0
+                    log.info(
+                        "log stream of %s closed while idle; reconnecting",
+                        f.container.container,
+                    )
+                else:
+                    f.failures += 1
+                    log.warning("log stream of %s failed: %r", f.container.container, exc)
             if f.last_ns:
                 since = f.last_ns // 1_000_000_000
             if received:

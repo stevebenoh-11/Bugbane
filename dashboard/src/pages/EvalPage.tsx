@@ -150,8 +150,9 @@ function RunNotes({ report }: { report: EvalReport }) {
 }
 
 export default function EvalPage() {
-  const q = useLiveQuery<EvalReport>('/api/eval/latest', { pollMs: 60000 })
-  const notRun = isNotAvailable(q.error)
+  // `null` before the first run (older brains answered 404).
+  const q = useLiveQuery<EvalReport | null>('/api/eval/latest', { pollMs: 60000 })
+  const notRun = isNotAvailable(q.error) || q.data === null
   const report = q.data
 
   return (

@@ -59,12 +59,16 @@ export function AgentTrace({ incidentId }: { incidentId: string }) {
   })
 
   const items = mergeTrace(q.data?.items ?? [], live)
-  // Follow the newest step (scroll only the feed, never the page) unless the user scrolled up.
+  // Follow new steps as they arrive (scroll only the feed, never the page) unless the user
+  // scrolled up. The first load stays at the top, so a finished incident's trace starts at its
+  // first step instead of opening scrolled past it.
   const follow = useRef(true)
   const scroller = useRef<HTMLDivElement>(null)
+  const seen = useRef(0)
   useEffect(() => {
     const el = scroller.current
-    if (el && follow.current) el.scrollTop = el.scrollHeight
+    if (el && follow.current && seen.current > 0 && items.length > seen.current) el.scrollTop = el.scrollHeight
+    seen.current = items.length
   }, [items.length])
 
   return (

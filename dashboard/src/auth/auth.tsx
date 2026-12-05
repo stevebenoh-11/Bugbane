@@ -65,10 +65,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null)
   }, [logout])
 
-  // Probe once: does the brain require a token? (a viewer route answers 401 when it does)
+  // Probe once: does the brain require a token? `GET /api/auth/config` is public, so the login
+  // page does not log a 401. An older brain without it: a viewer route answers 401 when it does.
   useEffect(() => {
     let cancelled = false
-    api('/api/settings/autonomy')
+    api<{ auth_required?: unknown }>('/api/auth/config')
+      .then((c) => {
+        if (typeof c?.auth_required !== 'boolean') throw new Error('no auth config')
+        if (!c.auth_required) return undefined
+        throw new ApiError(401, 'unauthenticated', 'login required')
+      })
+      .catch((e: unknown) =>
+        e instanceof ApiError && e.status === 401 ? Promise.reject(e) : api('/api/settings/autonomy'),
+      )
       .then(() => {
         if (cancelled) return
         if (!getToken()) {

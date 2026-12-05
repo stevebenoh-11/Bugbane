@@ -845,3 +845,57 @@ label.field {
   place-items: center;
   color: var(--muted);
 }
+
+/* ---------- Narrow screens (phones, small tablets) ----------
+   The desktop shell (fixed sidebar + fixed top bar, 960 px minimum) scrolled sideways on a phone.
+   Below 960 px: the sidebar becomes a horizontal nav strip, the top bar wraps, grids stack, and
+   only wide tables scroll inside their own card. */
+@media (max-width: 960px) {
+  body {
+    min-width: 0;
+  }
+  .sidebar {
+    position: static;
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar .nav {
+    flex-direction: row;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .sidebar-foot {
+    display: none;
+  }
+  .topbar {
+    position: static;
+    height: auto;
+    min-height: var(--topbar-h);
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    row-gap: 8px;
+  }
+  .topbar-spacer {
+    display: none;
+  }
+  .main {
+    margin-left: 0;
+    padding: 12px;
+  }
+  .grid-2,
+  .grid-3,
+  .grid-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kpis,
+  .kpis.kpis-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .card {
+    overflow-x: auto;
+  }
+  .page-head {
+    flex-wrap: wrap;
+  }
+}

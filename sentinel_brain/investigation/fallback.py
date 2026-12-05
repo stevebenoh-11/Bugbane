@@ -33,7 +33,7 @@ from sentinel_brain.investigation.model import (
     ScoredHypothesis,
     VerifiedClaim,
 )
-from sentinel_brain.investigation.precollect import anomaly_ref
+from sentinel_brain.investigation.precollect import _ARROW, anomaly_ref
 from sentinel_brain.investigation.sanitize import is_suspicious, normalize_line
 from sentinel_brain.investigation.scoring import confidence, heuristic_agreement
 
@@ -180,12 +180,21 @@ def _predictive_memory(f: _Facts) -> _Verdict | None:
     return None
 
 
+def same_version(detail: str) -> bool:
+    """A redeploy of the version already running ("v1 → v1"): it introduces no new code."""
+    parts = [p.strip() for p in _ARROW.split(detail) if p.strip()]
+    return len(parts) >= 2 and parts[0] == parts[-1]
+
+
 def _bad_deployment(f: _Facts) -> _Verdict | None:
     cutoff = f.ctx.now - timedelta(seconds=RECENT_DEPLOY_S)
     deployed = [
         c
         for c in sorted(f.ctx.changes, key=lambda c: c.ts, reverse=True)
-        if c.kind in {"deploy", "version_change"} and c.ts >= cutoff and c.service in f.anomalous
+        if c.kind in {"deploy", "version_change"}
+        and c.ts >= cutoff
+        and c.service in f.anomalous
+        and not same_version(c.detail)
     ]
     errors = [a for a in f.anomalies if _is_error_anomaly(a)]
     if not deployed or not errors:

@@ -72,9 +72,9 @@ def parse_latest(text: str) -> EvalReportOut:
         raise ValueError(f"{exc.error_count()} schema error(s)") from None
 
 
-@router.get("/latest", response_model=EvalReportOut)
-async def latest_eval(state: StateDep) -> EvalReportOut:
-    """The most recent `make eval` run; 404 before the first one."""
+@router.get("/latest", response_model=EvalReportOut | None)
+async def latest_eval(state: StateDep) -> EvalReportOut | None:
+    """The most recent `make eval` run; `null` before the first one."""
     path = state.settings.eval_results_path / LATEST_FILE
     try:
         text = await asyncio.to_thread(_read, path)
@@ -86,7 +86,7 @@ async def latest_eval(state: StateDep) -> EvalReportOut:
             {"component": "eval", "reason": type(exc).__name__},
         ) from None
     if text is None:
-        raise ApiError(404, "not_found", "no evaluation run yet: run `make eval`")
+        return None  # no run yet (the Evaluation page shows how to start one)
     try:
         return parse_latest(text)
     except ValueError as exc:

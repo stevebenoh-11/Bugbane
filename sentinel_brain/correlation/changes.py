@@ -74,7 +74,9 @@ class ChangeTracker:
         start it causes is reported as a plain `start`, not a second version change."""
         previous = self._versions.get(service)
         self._versions[service] = version
-        detail = f"{previous} → {version}" if previous and previous != version else version
+        # "v1 → v1" for a redeploy of the running version (reset, re-applied rollback): the
+        # fallback RCA must be able to tell it is not a new version (live INC-0015).
+        detail = f"{previous} → {version}" if previous else version
         return self._add(ts, service, "deploy", detail)
 
     def recent(self, now: datetime, window_s: float = 600.0) -> list[ChangeEvent]:

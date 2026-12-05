@@ -61,4 +61,15 @@ describe('EvalPage', () => {
     expect(screen.getByText('S9')).toBeTruthy()
     expect(screen.getByText('0/1')).toBeTruthy()
   })
+
+  it('shows how to start a run when the brain answers null (no run yet)', async () => {
+    mockFetch({
+      '/api/health': HEALTH,
+      '/api/settings/autonomy': { mode: 'auto', updated_by: 'admin', updated_at: null },
+      '/api/approvals': { items: [], total: 0 },
+      '/api/eval/latest': null,
+    })
+    at('/eval')
+    expect(await screen.findByText(/No evaluation run yet/)).toBeTruthy()
+  })
 })

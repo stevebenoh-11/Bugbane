@@ -1,0 +1,182 @@
+================================================================================
+ PROJECT SENTINEL - FULL TEST REPORT (Playwright UI audit + backend checks)
+================================================================================
+Date        : 2026-12-05, 16:59-17:10 UTC
+Target      : dashboard http://127.0.0.1:3000 (nginx -> brain), local Docker stack
+Browser     : Chromium, Playwright 1.65.2 (mcr.microsoft.com/playwright:v1.65.2-noble)
+Commit      : 7a6b032 (phase 12) + this audit spec
+Stack state : 13/13 containers healthy, LLM disabled (deterministic fallback, degraded mode),
+              autonomy AUTO, baseline ready, 27 incidents in the database
+How to rerun: python scripts/run_e2e.py e2e/audit.spec.ts e2e/smoke.spec.ts
+Artifacts   : dashboard/e2e/.results/audit.json (raw findings), audit-*.png (screenshots)
+
+--------------------------------------------------------------------------------
+ 1. SUMMARY
+--------------------------------------------------------------------------------
+Result: NO BLOCKING BUGS. Every test passed; no crash, no uncaught exception, no 5xx,
+no broken text (undefined / NaN / [object Object] / Invalid Date) on any page.
+
+  Playwright tests ............ 5/5 passed (1.7 min)
+  Dashboard unit tests ........ 84/84 passed (13 files, vitest)
+  Python tests ................ full suite passed (pytest, exit 0)
+  Lint / types ................ make lint exit 0 (ruff, mypy strict 301 files, oxlint 0/0)
+  Backend errors (last 1 h) ... brain 0, executor 0, dashboard nginx 5xx 0
+
+  Issues found: 0 critical, 2 medium, 5 low, 2 notes (see section 3)
+  Status after fixes: 6 fixed, 1 false positive (BUG-06), 0 open. See section 5.
+
+--------------------------------------------------------------------------------
+ 2. WHAT WAS TESTED (all PASS)
+--------------------------------------------------------------------------------
+Authentication
+  [PASS] Signed-out visit to /incidents redirects to /login
+  [PASS] Wrong password rejected, message shown: "Wrong username or password."
+  [PASS] Valid login succeeds
+  [PASS] Page reload keeps the session
+  [PASS] Log out returns to the sign-in form
+
+Every page, desktop 1440x900 and mobile 390x844 (18 page loads)
+  [PASS] Overview /            [PASS] Incidents /incidents   [PASS] Approvals /approvals
+  [PASS] Chaos Lab /chaos      [PASS] Security /security     [PASS] Knowledge base /kb
+  [PASS] Evaluation /eval      [PASS] Audit log /audit       [PASS] Unknown route -> Not found page
+  Checks per page: console errors, uncaught exceptions, failed requests, HTTP >= 400,
+  broken text, error banners, blank page, broken images, unnamed controls, overflow.
+
+Navigation
+  [PASS] All 8 sidebar links clicked; each lands on its route
+
+Incident pages (6 opened: INC-0015, INC-0014, INC-0011, INC-0010, INC-0009, INC-0007)
+  [PASS] Header, timeline, hypotheses, action plan, actions, evidence, agent trace render
+  [PASS] Timeline visible on every incident; no broken text
+  [PASS] Ask Sentinel: question on INC-0015 answered (HTTP 200, deterministic fallback)
+
+Existing smoke test
+  [PASS] Log in -> incidents list -> first incident -> timeline (e2e/smoke.spec.ts)
+
+Backend (same session)
+  [PASS] 13/13 containers healthy (brain, executor, db, dashboard, prometheus, socket-proxy,
+         gateway, orders, payments, inventory, redis, shop-db, loadgen)
+  [PASS] No ERROR / Traceback lines in brain or executor logs in the last hour
+  [PASS] Live acceptance earlier today: verify-security 6/6, verify-differentiators 4/4,
+         verify-resilience 3/3, S1 end-to-end through the UI
+
+--------------------------------------------------------------------------------
+ 3. BUGS AND ERRORS FOUND
+--------------------------------------------------------------------------------
+[BUG-01] MEDIUM - Health stays "collectors: degraded" after the redis log stream drops
+  Where   : GET /api/health -> components.collectors = "degraded"; top bar shows an amber
+            "collectors" dot and the sidebar footer says "brain 0.1.0 - degraded".
+  Evidence: brain log, every ~10 min:
+            WARNING sentinel_brain.collectors.logs log stream of sentinel-redis-1 failed:
+            DockerError("log stream failed: RemoteProtocolError('peer closed connection
+            without sending complete message body ...
+  Cause   : redis logs almost nothing; the idle log stream through the Docker socket proxy
+            is closed by the proxy, and the logs collector reports degraded until it gets
+            data again. All metrics are fine; only the status is wrong.
+  Impact  : the overall health reads "degraded" during the demo although every service is up.
+  Fix     : treat an idle-stream close as a normal reconnect (do not mark degraded), or raise
+            the socket proxy's client/server timeout for log streams.
+
+[BUG-02] MEDIUM - Chaos reset leaves stray incidents diagnosed as "bad_deployment"
+  Where   : INC-0015 "payments crashed (exit 0)", category bad_deployment, ESCALATED;
+            Overview shows "10 escalated".
+  Evidence: the hypothesis says "payments was deployed v1 (v1) ... the new version is the
+            likely cause": a redeploy to the SAME version is blamed as a bad deployment.
+  Cause   : `chaos.sh reset` restarts/redeploys services to v1; the brain sees container
+            stop + deploy events and opens an incident. A 90 s settle was added to the
+            verify scripts, but resets from the UI/CLI still create these incidents.
+  Impact  : noise in the incident list and wrong RCA text; inflates "escalated" count.
+  Fix     : tag reset/operator deploys (label or audit event) and suppress incidents for them;
+            do not score a deploy as "bad" when old version == new version.
+
+[BUG-03] LOW - Layout is not usable on phones (horizontal scroll on every page)
+  Where   : all pages at 390 px width: page is 570-615 px wider than the viewport.
+  Cause   : dashboard/src/index.css line 40, `body { min-width: 960px; }` (desktop-only design).
+  Fix     : media query below 960 px: collapse the sidebar, drop the body min-width,
+            stack the KPI and two-column grids.
+
+[BUG-04] LOW - Console error "401 Unauthorized" on every app load
+  Where   : GET /api/settings/autonomy -> 401 on /login (5 occurrences in the run).
+  Cause   : dashboard/src/auth/auth.tsx:71 probes a viewer route to learn whether auth is
+            required; the 401 is expected but the browser logs it as a console error.
+  Fix     : add an unauthenticated endpoint (e.g. GET /api/auth/config -> {required: true})
+            and probe that instead.
+
+[BUG-05] LOW - Evaluation page triggers a 404 console error
+  Where   : /eval -> GET /api/eval/latest -> 404 "no evaluation run yet: run `make eval`".
+  Cause   : no eval run exists yet (the ~2 h `make eval` was not run). The page handles it
+            and shows its empty state, but the browser logs a console error.
+  Fix     : return 200 with {"status": "no_runs"} (or 204) instead of 404; and run `make eval`
+            so the page has real numbers.
+
+[BUG-06] LOW (cosmetic) - Sidebar background stops at the first screen on long pages
+  Where   : Overview and incident pages taller than the window: the sidebar panel ends at
+            ~900 px and the rest of the left column is plain background (see audit-overview.png,
+            audit-INC-0015.png).
+  Fix     : `position: sticky; top: 0; height: 100vh` on the sidebar (or min-height: 100vh).
+
+[BUG-07] LOW (cosmetic) - Agent Trace panel opens scrolled past its first entry
+  Where   : incident page, right column "AGENT TRACE (6)": the first visible line is the
+            middle of entry #0 ("- 9 anomalies, 8 recent changes"), its title is cut off.
+  Fix     : scroll to the top on first render, or only auto-scroll when new entries arrive.
+
+[NOTE-01] Incidents list order differs from "Recent incidents"
+  /incidents is sorted by priority score (by design, Phase 9), so the newest incident
+  (INC-0027) is not first; the Overview card is sorted by time. Not a bug, but a presenter
+  looking for "the incident I just started" should use the Overview card or the id.
+
+[NOTE-02] LLM disabled in this environment
+  No ANTHROPIC_API_KEY / sign-in, so every RCA, Ask Sentinel answer and cost figure comes from
+  the deterministic fallback ($0.00, 0 tokens). AI-mode behaviour was not exercised in this run.
+
+--------------------------------------------------------------------------------
+ 4. NOT TESTED IN THIS RUN
+--------------------------------------------------------------------------------
+  - Chaos scenarios were not started from the UI here (to keep the stack clean before
+    submission); S1, S4, S5, S7 were run live earlier today through the verify scripts and
+    the S1 Playwright spec.
+  - Approve/reject buttons and the LLM / autonomy toggles were not clicked (they change state).
+  - Real-LLM mode, the evaluation run (`make eval`), the public cloud deployment.
+
+--------------------------------------------------------------------------------
+ 5. FIXES AND RETEST (2026-12-05, after the audit)
+--------------------------------------------------------------------------------
+[BUG-01] FIXED - collectors/logs.py: an idle stream closed by the proxy ("peer closed
+         connection ...", RemoteProtocolError) is a reconnect, logged at INFO, and no longer
+         counts as a failure; any received line also clears the failure count.
+         Test: test_brain_collectors_logs.py::test_an_idle_stream_closed_by_the_proxy_is_not_a_failure
+         Live: 466 s after the rebuild the proxy closed redis' idle stream again; the brain logged
+         "log stream of sentinel-redis-1 closed while idle; reconnecting" (INFO) and
+         /api/health still reported collectors "ok" (before: "degraded" until the next line).
+[BUG-02] FIXED - correlation/changes.py records a redeploy of the running version as "v1 → v1";
+         investigation/fallback.py never classifies a same-version deploy as bad_deployment.
+         Tests: test_same_version_redeploy_is_not_a_bad_deployment, test_same_version_detection,
+         test_record_deploy_and_following_start. (Incidents already in the database keep
+         their old diagnosis.)
+[BUG-03] FIXED - index.css: below 960 px the sidebar becomes a horizontal nav strip, the top bar
+         wraps, grids stack and wide tables scroll inside their card.
+         Retest: no horizontal overflow on any page at 390 px (was 570-615 px).
+[BUG-04] FIXED - new public GET /api/auth/config {"auth_required": bool}; the dashboard probes it
+         (falls back to the old probe on an older brain). Test:
+         test_auth_config_is_public_and_reports_whether_login_is_needed.
+         Retest: no 401 on app load (was 5 per run).
+[BUG-05] FIXED - GET /api/eval/latest answers 200 with a null body before the first run (was 404);
+         the Evaluation page treats null and 404 as "no run yet". Tests: test_before_the_first_run_is_null,
+         EvalPage.test.tsx "shows how to start a run when the brain answers null".
+         Retest: no 404 on /eval.
+[BUG-06] NOT A BUG - the sidebar is position: fixed for the full viewport height; Playwright's
+         full-page screenshots paint fixed elements only over the first screen. In a browser
+         the sidebar stays visible while scrolling.
+[BUG-07] FIXED - AgentTrace.tsx: the trace opens at its first step and only follows new steps
+         that arrive while the page is open (unless the user scrolled up).
+
+Retest (rebuilt brain + dashboard images):
+  Playwright ................. 5/5 passed; 27 checks passed; 1 finding left: the console 401 of
+                               the audit's own wrong-password login (expected)
+  Dashboard unit tests ....... 85/85 passed; tsc and oxlint clean
+  Python ..................... full pytest suite passed; ruff, mypy strict (301 files) clean
+  docs/API.md ................ /api/auth/config added; /api/eval/latest "null before the first run"
+
+================================================================================
+ END OF REPORT
+================================================================================

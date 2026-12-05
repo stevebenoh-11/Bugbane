@@ -278,6 +278,16 @@ class LoginResponse(BaseModel):
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
+class AuthConfig(BaseModel):
+    auth_required: bool
+
+
+@router.get("/config", response_model=AuthConfig)
+async def auth_config(state: Annotated[AppState, Depends(get_state)]) -> AuthConfig:
+    """Public: whether a login is needed (the dashboard probes this before signing in)."""
+    return AuthConfig(auth_required=state.settings.auth_enabled)
+
+
 @router.post("/login", response_model=LoginResponse)
 async def login(
     body: LoginRequest,
