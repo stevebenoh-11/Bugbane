@@ -1,14 +1,17 @@
 """WebSocket /ws: server -> client push of live state (contract in docs/API.md).
 
-Phase 2 sends `metrics.tick` after every internal `telemetry.tick`. Each connection owns a bounded
-bus subscription: the bus drops a slow client's oldest ticks, never blocks the publisher or other
-clients.
+Phase 2 sends `metrics.tick` after every internal `telemetry.tick`. Phase 3 also forwards the bus
+events `anomaly.new`, `incident.created` and `incident.updated` unchanged as
+`{"type", "ts", "data"}` (their publishers put the API-shaped object in `data`). Each connection
+owns one bounded bus subscription: the bus drops a slow client's oldest events, never blocks the
+publisher or other clients; queued ticks are coalesced into one.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from datetime import datetime
 from typing import Annotated, Any, Final
@@ -18,15 +21,17 @@ from starlette.websockets import WebSocketState
 
 from sentinel_brain.api.services import build_service_items
 from sentinel_brain.api.state import AppState, get_ws_state, iso_z
-from sentinel_brain.bus import Subscription
+from sentinel_brain.bus import Event, Subscription
 from sentinel_brain.correlation.graph import build_graph
 
 log = logging.getLogger(__name__)
 
 TELEMETRY_TICK: Final = "telemetry.tick"
 METRICS_TICK: Final = "metrics.tick"
-# Ticks come every 5 s; a client more than a few behind only needs the newest state.
-CLIENT_QUEUE_SIZE: Final = 4
+# Bus events forwarded to clients as-is (docs/API.md "WebSocket").
+FORWARDED_EVENTS: Final = ("anomaly.new", "incident.created", "incident.updated")
+# Ticks are coalesced, so the queue mostly buffers bursts of anomaly/incident events.
+CLIENT_QUEUE_SIZE: Final = 64
 
 router = APIRouter(tags=["ws"])
 
@@ -61,10 +66,47 @@ async def _send_tick(websocket: WebSocket, state: AppState, ts: datetime) -> boo
     return True
 
 
-async def _forward_ticks(websocket: WebSocket, state: AppState, sub: Subscription) -> None:
+def event_message(event: Event) -> str | None:
+    """A forwarded bus event as JSON text; None (logged) when its data is not JSON-serializable."""
+    try:
+        return json.dumps(
+            {"type": event.type, "ts": iso_z(event.ts), "data": dict(event.data)},
+            allow_nan=False,
+        )
+    except (TypeError, ValueError):
+        log.exception("dropping %s: data is not JSON-serializable", event.type)
+        return None
+
+
+async def _send_event(websocket: WebSocket, event: Event) -> bool:
+    """Forward one event; False when the client is gone. Unserializable events are skipped."""
+    text = event_message(event)
+    if text is None:
+        return True
+    try:
+        await websocket.send_text(text)
+    except (WebSocketDisconnect, RuntimeError, OSError):
+        return False
+    return True
+
+
+def _drain(sub: Subscription, first: Event) -> list[Event]:
+    batch = [first]
+    while not sub.queue.empty():
+        batch.append(sub.queue.get_nowait())
+    return batch
+
+
+async def _forward(websocket: WebSocket, state: AppState, sub: Subscription) -> None:
+    """Events in order; all ticks queued at the same time collapse into one (the newest)."""
     while True:
-        event = await sub.get()
-        if not await _send_tick(websocket, state, event.ts):
+        last_tick: Event | None = None
+        for event in _drain(sub, await sub.get()):
+            if event.type == TELEMETRY_TICK:
+                last_tick = event
+            elif not await _send_event(websocket, event):
+                return
+        if last_tick is not None and not await _send_tick(websocket, state, last_tick.ts):
             return
 
 
@@ -83,14 +125,14 @@ async def ws_endpoint(
     # Connections are accepted without credentials for now; Phase 5 (decision D-010) validates the
     # JWT passed as the `token` query parameter here and closes with 1008 when it is invalid.
     await websocket.accept()
-    sub = state.bus.subscribe(TELEMETRY_TICK, maxsize=CLIENT_QUEUE_SIZE)
+    sub = state.bus.subscribe(TELEMETRY_TICK, *FORWARDED_EVENTS, maxsize=CLIENT_QUEUE_SIZE)
     tasks: list[asyncio.Task[None]] = []
     try:
         data_ts = _latest_data_ts(state)
         if data_ts is not None and not await _send_tick(websocket, state, data_ts):
             return
         tasks = [
-            asyncio.create_task(_forward_ticks(websocket, state, sub)),
+            asyncio.create_task(_forward(websocket, state, sub)),
             asyncio.create_task(_wait_for_disconnect(websocket)),
         ]
         await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

@@ -65,6 +65,27 @@ APPROVAL_STATUSES = ("pending", "approved", "rejected", "expired")
 APPROVAL_DECISIONS = ("approve", "reject")
 VERIFICATION_OUTCOMES = ("success", "failed", "worse")
 EVAL_MODES = ("ai", "rules_only")
+# docs/API.md, GET /api/incidents/{id} -> timeline `kind`.
+TIMELINE_KINDS = (
+    "detected",
+    "correlated",
+    "investigating",
+    "diagnosed",
+    "planned",
+    "approval_requested",
+    "approved",
+    "rejected",
+    "approval_expired",
+    "executed",
+    "verifying",
+    "verified",
+    "verification_failed",
+    "undone",
+    "resolved",
+    "escalated",
+    "security_flag",
+)
+TIMELINE_MESSAGE_LEN = 500
 
 SERVICE_NAME_LEN = 63
 
@@ -199,6 +220,8 @@ class Incident(Base):
     priority_breakdown: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     root_service: Mapped[str | None] = mapped_column(String(SERVICE_NAME_LEN))
     affected_services: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Correlator ranking: [{"service", "rank", "score", "reasons": [...]}, ...] (migration 0002).
+    root_candidates: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     category: Mapped[str | None] = mapped_column(String(32))
     confidence: Mapped[float | None] = mapped_column(Float)
     rca_status: Mapped[str | None] = mapped_column(String(16))
@@ -223,6 +246,23 @@ class IncidentAnomaly(Base):
     anomaly_id: Mapped[int] = mapped_column(
         ForeignKey("anomalies.id", ondelete="CASCADE"), primary_key=True, index=True
     )
+
+
+class IncidentEvent(Base):
+    """One incident timeline entry (docs/API.md `timeline`), appended on every state change."""
+
+    __tablename__ = "incident_events"
+    __table_args__ = (
+        one_of("kind", TIMELINE_KINDS, "kind"),
+        Index("ix_incident_events_incident_id_ts", "incident_id", "ts"),
+    )
+
+    id: Mapped[int] = _pk()
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"))
+    ts: Mapped[datetime] = mapped_column(default=utcnow)
+    kind: Mapped[str] = mapped_column(String(32))
+    message: Mapped[str] = mapped_column(String(TIMELINE_MESSAGE_LEN))
+    ref: Mapped[str | None] = mapped_column(String(32))
 
 
 class Evidence(Base):
@@ -428,6 +468,7 @@ __all__ = [
     "Hypothesis",
     "Incident",
     "IncidentAnomaly",
+    "IncidentEvent",
     "KBEntry",
     "LLMCall",
     "Service",

@@ -14,5 +14,5 @@ router = APIRouter(prefix="/api", tags=["graph"])
 
 @router.get("/graph", response_model=Graph)
 async def get_graph(state: Annotated[AppState, Depends(get_state)]) -> Graph:
-    # blast_radius stays null until incidents exist (Phase 3).
-    return build_graph(state.catalog, state.store)
+    # blast_radius: highest-priority active incident, kept fresh by the Monitor agent (Phase 3).
+    return build_graph(state.catalog, state.store, blast_radius=state.blast_radius)

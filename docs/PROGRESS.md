@@ -5,7 +5,7 @@
 | 0 | Scaffolding | **done** 2026-12-05 | `make up`, `make test`, `make lint` all exit 0 |
 | 1 | Demo app, chaos, load | **done** 2026-12-05 | `make up` 12/12 healthy, `make verify-chaos` 10/10, `make test`, `make lint` exit 0 |
 | 2 | Collectors, storage, catalog, dependency graph | **done** 2026-12-05 | `make verify-telemetry` 6/6, `make test` (194), `make lint` exit 0 |
-| 3 | Detection, alerts, correlation, incidents | not started | |
+| 3 | Detection, alerts, correlation, incidents | **done** 2026-12-05 | `make verify-incidents` S9 → 0, S5 → 1 (root inventory); `make test` (382), `make lint` exit 0 |
 | 4 | Investigation, LLM RCA, grounding, fallback | not started | |
 | 5 | Policy, executor, approvals, audit | not started | |
 | 6 | Verification, alternatives, knowledge base | not started | |
@@ -116,3 +116,47 @@ them; the main session integrated, linted, tested and verified live (see DISCLOS
   Phase 3 consumes them for detection.
 - Drain3 mining runs on the event loop without rate limiting (~80 lines/s today); Phase 8 adds redaction
   and quarantine before anything reaches an LLM.
+
+### Phase 3: Detection, alerts, correlation, incidents (2026-12-05) — done
+**How:** contracts first (`detection/model.py`, `correlation/model.py`); three parallel sub-agents built
+detection, correlation and persistence/API; the main session wrote the Monitor agent, the wiring and the
+acceptance script, then verified end to end.
+
+**Built:**
+- **Detection** (`sentinel_brain/detection/`, tuned in `config/detection.yaml`): EWMA z-score (α 0.1,
+  |z| ≥ 3 for 3 samples, per-signal direction and floors, frozen baseline while abnormal), hard SLO +
+  health rules, multi-window burn rate (1 m / 5 m), predictive memory exhaustion (regression, ETA,
+  D-004), log anomalies (new ERROR templates, ×5 spikes), Docker events (die/oom/unhealthy);
+  3-min warm-up; lifecycle opened/updated/closed with explanations. IsolationForest deferred (D-037).
+- **Correlation** (`sentinel_brain/correlation/`): call graph (declared ∪ discovered), grouping
+  (120 s, 2 hops, D-039), root-candidate ranking with reasons (downstream-most, earliest, recent change),
+  category, title, priority 0–100 with breakdown.
+- **Incidents:** state machine (`agents/state_machine.py`), timeline table (migration 0002),
+  `IncidentRepo`; Monitor agent (`agents/monitor.py`): tick → detect → persist → correlate →
+  open/update → publish; self-resolution of quiet incidents (D-040); stale anomalies closed at start.
+- **API:** `GET /api/anomalies`, `GET /api/incidents`, `GET /api/incidents/{id}` (timeline,
+  root candidates, anomalies); WebSocket `anomaly.new`, `incident.created`, `incident.updated`;
+  `open_incident_id` in `/api/services` and `blast_radius` in `/api/graph` now filled.
+- `make verify-incidents` (`scripts/verify_incidents.py`).
+
+**Verified:**
+- `make test` → **382 passed**, including the build plan's required synthetic tests (spike after
+  exactly 3 samples, single blip ignored, 15-min diurnal → nothing ≥ warning, predictive ETA within 5 %
+  on a linear ramp, S5 chain → one incident rooted at inventory) and a Monitor end-to-end test (real
+  engine + correlation + SQLite repo: S5 → exactly 1 incident, root inventory, then self-resolves).
+- `make lint` → ruff, ruff format, mypy strict (135 files), oxlint, `tsc -b`: clean.
+- Migration 0001 → 0002 applied on the live PostgreSQL; `make verify-telemetry` still 6/6.
+- `make verify-incidents` → **2/2 PASS** (live stack, after the 3-min baseline):
+  - **S9** diurnal load for 180 s → 0 incidents, 0 anomalies ≥ warning.
+  - **S5** inventory latency → incident `INC-0001` opened **16 s** after injection: 6 anomalies
+    (EWMA + SLO on inventory, orders, gateway; inventory p95 987 ms vs baseline 4.9 ms, z = 196)
+    grouped into **one** incident, root **inventory**, category `dependency_failure`, priority 87.1,
+    affected inventory → gateway, orders.
+
+**Known issues / notes:**
+- Payments' error SLO (1 %) at ~16 rps means a handful of stray 5xx in a 20 s window can open a
+  (critical) incident; ShopLite has no background errors today, so S9 is unaffected.
+- Sentinel's own restarts (Phase 5) will look like container stops/downs to detection; Phase 5 must
+  suppress anomalies caused by its own actions.
+- The engine's state is in memory: a brain restart re-learns the baseline (3 min) and closes open
+  anomalies; full resume is Phase 11.

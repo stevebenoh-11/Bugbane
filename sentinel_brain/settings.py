@@ -7,7 +7,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_SERVICES_PATH = Path(__file__).resolve().parent.parent / "config" / "services.yaml"
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"  # /app/config in the container
+DEFAULT_SERVICES_PATH = CONFIG_DIR / "services.yaml"
+DEFAULT_DETECTION_PATH = CONFIG_DIR / "detection.yaml"
 
 
 class SettingsError(ValueError):
@@ -38,6 +40,7 @@ class BrainSettings:
     prometheus_url: str
     docker_url: str
     services_path: Path
+    detection_path: Path = DEFAULT_DETECTION_PATH
     collectors_enabled: bool = True
     sample_interval_s: float = 5.0
     retention_s: int = 1800
@@ -55,6 +58,7 @@ class BrainSettings:
             prometheus_url=e.get("PROMETHEUS_URL", "http://prometheus:9090").rstrip("/"),
             docker_url=docker_base_url(e.get("DOCKER_HOST", "tcp://docker-socket-proxy:2375")),
             services_path=Path(e.get("SERVICES_CONFIG", str(DEFAULT_SERVICES_PATH))),
+            detection_path=Path(e.get("DETECTION_CONFIG", str(DEFAULT_DETECTION_PATH))),
             collectors_enabled=_bool(e.get("COLLECTORS_ENABLED", "true")),
             sample_interval_s=interval,
             retention_s=int(e.get("TELEMETRY_RETENTION_S", "1800")),

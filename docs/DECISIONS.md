@@ -233,3 +233,38 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   primary keys; the API formats prefixed ids (`INC-0001`). Portable column types, so the same Alembic
   migration runs on PostgreSQL (prod) and SQLite (tests). Migrations run at brain startup.
 - **Reason:** one source of truth for the graph and prioritization; fast DB tests without Docker.
+
+## D-037 IsolationForest not built in Phase 3 (Phase 3)
+- **Choice:** the detector name stays reserved; the model is not implemented (D-013 made it
+  corroborating-only and last on the D-002 cut list). It needs scikit-learn and adds false-positive risk
+  for S9 while adding no incident the other detectors miss. Revisit in Phase 9 if time allows.
+- **Reason:** solo time goes to the detectors that drive the demo (SLO, EWMA, predictive, events, logs).
+
+## D-038 Only `warning`+ anomalies open incidents; false-positive guards (Phase 3)
+- **Choice:** every detector hit is stored as an anomaly, but only `warning`/`critical` ones may open an
+  incident; `info` ones can join an incident that already exists. EWMA uses per-signal direction
+  (only the harmful direction counts), absolute-delta and std floors, a 3-sample persistence filter, a
+  3-min warm-up, and freezes its baseline while a signal is abnormal (an ongoing incident is never
+  learned as normal). rps is only a `warning` as a surge (≥ 2.5× baseline).
+- **Reason:** S9 (diurnal traffic) must produce zero incidents while S5's latency cascade must be caught
+  within 15 s.
+
+## D-039 Correlation details (Phase 3)
+- **Choice:** an anomaly joins an active incident when it starts within 120 s of the incident's last
+  activity (a still-open anomaly counts as active "now") and is within 2 hops of one of its services.
+  Blast radius = transitive callers of the root / (app services − 1) — the *potential* user impact.
+- **Reason:** a cascade that keeps adding symptoms for minutes must stay one incident (S5 → exactly 1).
+
+## D-040 Incidents that heal themselves (Phase 3)
+- **Choice:** an `OPEN` incident whose anomalies have all been closed for 120 s moves to `RESOLVED`
+  with the timeline note "symptoms cleared without action" (the state machine allows
+  OPEN/INVESTIGATING → RESOLVED). From Phase 4 incidents leave OPEN quickly, so this mainly covers
+  short blips and transient faults.
+- **Reason:** without it, every chaos reset leaves an incident open forever and pollutes the next run.
+
+## D-041 Timeline storage and restarts (Phase 3)
+- **Choice:** incident timelines live in a new `incident_events` table (migration 0002); root candidates
+  are stored on the incident as JSON. At startup the Monitor closes anomalies left open by a previous
+  brain process (its in-memory detector state is gone); full mid-incident resume is Phase 11.
+- **Reason:** API.md's detail view needs an ordered timeline; stale open anomalies would block
+  self-resolution and duplicate on the next detection.

@@ -27,6 +27,7 @@ EXPECTED_TABLES = {
     "anomalies",
     "incidents",
     "incident_anomalies",
+    "incident_events",
     "evidence",
     "hypotheses",
     "action_plans",
@@ -68,7 +69,7 @@ async def test_upgrade_creates_all_tables_and_is_idempotent(db_url: str) -> None
     assert await asyncio.to_thread(current_revision, db_url) is None
     await asyncio.to_thread(upgrade_to_head, db_url)
     await asyncio.to_thread(upgrade_to_head, db_url)  # second run is a no-op
-    assert await asyncio.to_thread(current_revision, db_url) == "0001"
+    assert await asyncio.to_thread(current_revision, db_url) == "0002"
 
     engine = create_engine(db_url)
     try:

@@ -113,7 +113,9 @@ def _metrics(snap: ServiceSnapshot | None) -> ServiceMetrics:
     )
 
 
-def _item(spec: ServiceSpec, snap: ServiceSnapshot | None) -> ServiceItem:
+def _item(
+    spec: ServiceSpec, snap: ServiceSnapshot | None, open_incident_id: str | None = None
+) -> ServiceItem:
     slo = spec.slo
     if slo is None:  # catalog validation guarantees an SLO for kind=service
         raise ValueError(f"service {spec.name!r} has no slo")
@@ -126,14 +128,18 @@ def _item(spec: ServiceSpec, snap: ServiceSnapshot | None) -> ServiceItem:
         status=derive_status(spec, snap),
         slo=SloOut(latency_p95_ms=slo.latency_p95_ms, error_rate=slo.error_rate),
         metrics=_metrics(snap),
-        open_incident_id=None,  # Phase 3 links open incidents
+        open_incident_id=open_incident_id,
         updated_at=iso_z(snap.ts) if snap else None,
     )
 
 
 def build_service_items(state: AppState) -> list[ServiceItem]:
-    """One item per catalog app service (kind=service), in catalog order."""
-    return [_item(spec, state.store.latest(spec.name)) for spec in state.catalog.app_services()]
+    """One item per catalog app service (kind=service), in catalog order. `open_incident_id` comes
+    from `state.open_incident_by_service` (kept fresh by the Monitor agent)."""
+    return [
+        _item(spec, state.store.latest(spec.name), state.open_incident_by_service.get(spec.name))
+        for spec in state.catalog.app_services()
+    ]
 
 
 def parse_window(window: str) -> int:

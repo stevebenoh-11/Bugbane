@@ -5,15 +5,20 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fastapi import Request, WebSocket
 from starlette.requests import HTTPConnection
 
+from sentinel_brain.api.errors import ApiError
 from sentinel_brain.bus import EventBus
 from sentinel_brain.catalog import Catalog
 from sentinel_brain.collectors.store import TelemetryStore
+from sentinel_brain.correlation.graph import BlastRadius
 from sentinel_brain.settings import BrainSettings
+
+if TYPE_CHECKING:  # incident_repo imports iso_z from here
+    from sentinel_brain.db.incident_repo import IncidentRepo
 
 BaselineState = Literal["learning", "ready"]
 
@@ -35,6 +40,21 @@ class AppState:
     collector_status: Callable[[], dict[str, str]] = _no_collectors
     started_at: datetime = field(default_factory=_utcnow)
     warmup_s: float = 180.0
+    # Phase 3: None while persistence is disabled or not ready (anomaly/incident endpoints -> 503).
+    repo: IncidentRepo | None = None
+    # Kept fresh by the Monitor agent: service -> "INC-xxxx" of its top active incident, and the
+    # blast radius of the highest-priority active incident (GET /api/services, GET /api/graph).
+    open_incident_by_service: dict[str, str] = field(default_factory=dict)
+    blast_radius: BlastRadius | None = None
+
+
+def require_repo(state: AppState) -> IncidentRepo:
+    """The incident repository, or ApiError 503 `dependency_unavailable` without persistence."""
+    if state.repo is None:
+        raise ApiError(
+            503, "dependency_unavailable", "persistence is not available", {"component": "db"}
+        )
+    return state.repo
 
 
 def _state_of(conn: HTTPConnection) -> AppState:

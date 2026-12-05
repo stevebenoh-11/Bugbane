@@ -1,2 +1,82 @@
-# Detection thresholds and windows (BUILD_PLAN 8.2)
-# Populated in Phase 3. See docs/BUILD_PLAN.md.
+# Detection thresholds and windows (BUILD_PLAN 8.2). Loaded by sentinel_brain/detection/config.py.
+# Every value here is also the code default; delete a key to fall back to it.
+#
+# Lifecycle: an anomaly is keyed by (service, signal, detector). It OPENS once the detector's
+# persistence is met (started_at = first abnormal sample), is UPDATED when its severity, score
+# (>= 0.15) or predicted ETA (>= 30 s) changes, and CLOSES after `close_after_samples` normal samples
+# (Docker events: after `event.hold_s`). Severities: info | warning | critical; only >= warning may
+# open an incident. SLO and burn-rate anomalies on a `criticality: critical` service are escalated
+# to critical (fusion rule).
+
+sample_interval_s: 5          # one telemetry tick
+warmup_s: 180                 # no EWMA / new-log-template anomalies before 3 min of data per service
+persistence_samples: 3        # EWMA: |z| >= z for 3 consecutive samples (single blips never open)
+close_after_samples: 6        # consecutive normal samples before an anomaly closes (30 s)
+surge_ratio: 2.5              # rps >= 2.5 x EWMA mean (and breaching) -> warning "traffic surge"
+
+# 1. EWMA z-score per signal. The baseline is frozen while a sample breaches or the key is open,
+#    so an ongoing anomaly is never absorbed. z uses max(std, std_floor); a breach also needs
+#    |value - mean| >= min_abs_delta (and value >= mean * min_ratio for "up"), so tiny absolute
+#    moves (5 ms -> 9 ms) are never anomalies however small the std is.
+# 2. IsolationForest: cut (D-002 / D-013).
+ewma:
+  alpha: 0.1
+  z: 3.0
+  rebaseline_after_s: 900     # open longer than this -> accept as the new normal, adapt again
+  signals:
+    rps:            {direction: up, min_abs_delta: 5,    std_floor: 2,     min_ratio: 2.0, severity_when_breached: info}  # >= surge_ratio -> warning
+    p95_ms:         {direction: up, min_abs_delta: 50,   std_floor: 5,     min_ratio: 1.5, severity_when_breached: warning}
+    error_rate:     {direction: up, min_abs_delta: 0.02, std_floor: 0.005, severity_when_breached: warning}
+    cpu_pct:        {direction: up, min_abs_delta: 15,   std_floor: 2,     severity_when_breached: warning}  # % of one core
+    mem_pct:        {direction: up, min_abs_delta: 20,   std_floor: 2,     severity_when_breached: warning}
+    db_pool_in_use: {direction: up, min_abs_delta: 3,    std_floor: 0.5,   severity_when_breached: warning}  # pool size 5
+    # mem_mb is left to the predictive detector (mem_pct covers the same thing here);
+    # restarts are covered by Docker die/oom events.
+
+# 3. Hard SLO rules from services.yaml: p95 > SLO, error rate > SLO, health down/unhealthy.
+#    Work from the first sample (no warm-up).
+slo:
+  persistence: 3              # consecutive samples above the SLO
+  health_persistence: 2       # consecutive samples down / unhealthy
+  min_rps: 0.5                # p95 and error rate are ignored below this traffic (too noisy)
+  severity: warning
+  unhealthy_severity: warning
+  down_severity: critical
+
+# 4. SLO burn rate = mean error rate over the window / SLO error rate. Both windows must reach
+#    the threshold (multi-window, multi-burn-rate). Signal "error_budget".
+burn_rate:
+  short_window_s: 60
+  long_window_s: 300
+  critical: {short: 14.4, long: 6}
+  warning: {short: 6, long: 3}
+  persistence: 2
+  min_samples: 3              # samples with traffic in the short window
+
+# 5. Log anomalies on Drain3 templates (signal "log:<template_id>").
+log:
+  new_error_template_severity: {ERROR: warning, CRITICAL: critical}   # new after warm-up
+  novelty_s: 300              # a new template stays abnormal while it recurs within this period
+  spike_ratio: 5              # lines in the window >= 5 x the template's baseline rate
+  spike_window_s: 30
+  min_spike_count: 10         # and at least this many lines in the window
+  min_baseline_s: 60          # seconds of baseline needed before spikes are judged
+  spike_persistence: 2
+  max_template_chars: 160     # template text quoted in the explanation
+
+# 6. Predictive memory exhaustion (D-004): least squares over up to the last 2 min of mem_mb,
+#    limit = mem_mb * 100 / mem_pct (else default_mem_limit_mb), ETA = (limit - current) / slope.
+predictive:
+  min_samples_s: 60           # never before 60 s of data
+  window_s: 120
+  eta_fire_s: 300             # PREDICTED anomaly when exhaustion is < 5 min away
+  critical_eta_s: 120         # ... critical when < 2 min away
+  min_r2: 0.8                 # the trend must be clearly linear
+  default_mem_limit_mb: 256
+  severity: warning
+
+# Docker events: die (exit != 0) / oom -> critical "container"; die exit 0 -> warning;
+# health_status: unhealthy -> warning "health". Open immediately, close hold_s after the last one.
+event:
+  hold_s: 60
+  orderly_stop_window_s: 30   # die right after a kill (docker stop/restart) -> info only

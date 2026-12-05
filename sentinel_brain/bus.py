@@ -5,7 +5,10 @@ Internal event types used so far:
 - `telemetry.tick`  data: {}                      after every collector sample is merged (every 5 s)
 - `docker.event`    data: DockerEvent fields      container start/stop/die/oom/health_status
 - `log.template`    data: LogTemplateHit fields   only for *new* templates or ERROR/CRITICAL lines
-WebSocket message types (docs/API.md) are built from these by sentinel_brain/api/ws.py.
+- `anomaly.new`     data: API anomaly object      published by the Monitor agent (Phase 3)
+- `incident.created` / `incident.updated`   data: API incident summary (Phase 3)
+`metrics.tick` WebSocket messages are built from `telemetry.tick` by sentinel_brain/api/ws.py; the
+API-shaped events above are forwarded as they are.
 """
 
 from __future__ import annotations
