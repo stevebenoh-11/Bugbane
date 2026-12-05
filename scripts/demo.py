@@ -139,16 +139,28 @@ SEGMENTS: Final[tuple[Segment, ...]] = (
     ),
     Segment(
         "Proof",
-        40,
+        20,
         "talk",
         (
             "Evaluation page: accuracy, hallucination rate, false positives, AI vs rules-only.",
-            "Audit log: Integrity card 'Re-verify' -> chain intact. Every decision above is in it.",
+            "Audit log: Integrity card 'Re-verify' -> chain intact (one sentence).",
+        ),
+    ),
+    Segment(
+        "AdoptionLab.AI methodology",
+        30,
+        "talk",
+        (
+            "S1 incident timeline: PLAN / DO / STUDY / ACT tags -> one incident = one PDSA cycle.",
+            "People-first: AI recommends, policy decides, risky actions wait for a human, claims"
+            " cite evidence.",
+            "Governed pilot: Autonomy control OFF -> SUGGEST -> AUTO (docs/ADOPTION.md). No API:"
+            " it is a methodology.",
         ),
     ),
     Segment(
         "Close",
-        20,
+        10,
         "talk",
         ('Gap table slide -> "Detect. Understand. Heal. Verify. Learn."',),
     ),

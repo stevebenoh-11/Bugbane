@@ -109,7 +109,8 @@ def test_sheet_lists_every_segment_with_its_time() -> None:
     sheet = demo.render_sheet()
     assert "[0:00-0:40] Hook" in sheet
     assert "[0:40-2:00] S1" in sheet
-    assert "[6:40-7:00] Close" in sheet
+    assert "[6:20-6:50] AdoptionLab.AI methodology" in sheet
+    assert "[6:50-7:00] Close" in sheet
     assert "Run S1" in sheet
     assert "ADMIN_PASSWORD" in sheet  # names the key, never a value
 

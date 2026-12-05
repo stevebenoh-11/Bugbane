@@ -502,3 +502,14 @@ the baseline, prints and times the run sheet; D-080, D-081, D-084).
 are the presenter's; login rate limiting is per proxy address behind nginx/Caddy; the socket proxy lets
 the brain read container env via inspect; some base images are tag-pinned, not digest-pinned (see
 SECURITY.md limitations).
+
+### Adoption: AdoptionLab.AI methodology (2026-12-05) — done
+**Built:** `docs/ADOPTION.md` (PDSA mapped onto the pipeline with the real files, people-first
+controls linked to the golden rules, governed-pilot rollout on the existing autonomy modes, a Team AI
+readiness placeholder); PDSA tags (Plan / Do / Study / Act) on every incident timeline step,
+display only; a 30 s AdoptionLab.AI segment in the demo script (7-minute total unchanged); README
+line and docs table row; DISCLOSURE row; D-085. No integration: AdoptionLab.AI has no API or SDK.
+
+**Verified:** dashboard tsc, oxlint and vitest (new test: every timeline kind maps to its PDSA
+stage); full pytest; `make lint`; `make ps`; the Playwright audit and smoke specs against the
+rebuilt dashboard.

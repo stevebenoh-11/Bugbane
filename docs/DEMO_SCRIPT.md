@@ -147,14 +147,26 @@ T-2 min:
 - Top bar **LLM → outage**: DEGRADED MODE banner, `/api/health` `llm: down`. Sentinel keeps
   detecting, deciding and verifying; RCA uses the deterministic rules. Switch back to **on**.
 
-### 6:00–6:40 Proof (talk)
+### 6:00–6:20 Proof (talk)
 
 - **Evaluation** page: RCA accuracy, hallucination rate, false positives (S9), AI vs rules-only,
   cost per incident. Quote only what it shows (from [EVAL_REPORT.md](EVAL_REPORT.md)).
 - **Audit log**: the **Integrity** card says the chain is intact (**Re-verify** recomputes every
-  hash); scroll the approvals, the policy denial / quarantine events, `brain.resumed`.
+  hash). One sentence; skip the scrolling.
 
-### 6:40–7:00 Close
+### 6:20–6:50 Built with the AdoptionLab.AI methodology (talk, 30 s)
+
+- Open the S1 incident page and point at the timeline's **PLAN / DO / STUDY / ACT** tags.
+- Say: *"We built Sentinel with the AdoptionLab.AI methodology. Every incident is one PDSA cycle:
+  Plan is the root-cause analysis and the action choice, Do is the executor, Study is the
+  verifier, Act is the knowledge base that makes the next cycle better. It is people-first: the AI
+  recommends, the policy decides, risky actions wait for a human, and every claim cites evidence.
+  And we roll it out as a governed pilot: suggest-only, then approve-to-run, then auto-run for
+  low-risk actions, one switch in the top bar."* Point at the **Autonomy** control.
+- Details: [ADOPTION.md](ADOPTION.md). Do not claim an integration: AdoptionLab.AI is a training
+  methodology with no API.
+
+### 6:50–7:00 Close
 
 - Gap table slide (BUILD_PLAN section 3) → *"Detect. Understand. Heal. Verify. Learn."*
 

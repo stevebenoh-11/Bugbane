@@ -12,6 +12,7 @@ import {
   detailEventMatches,
   mergeTrace,
   mergeVerifications,
+  pdsaStage,
   reasonError,
   stageStatuses,
   toNumber,
@@ -221,5 +222,13 @@ describe('timeline stages', () => {
     expect(s.resolved).toBe('todo')
     const esc = stageStatuses([{ ts: '', kind: 'diagnosed', message: '' }], 'ESCALATED')
     expect(esc.diagnosed).toBe('failed')
+  })
+
+  it('labels every known step with its PDSA stage (D-085)', () => {
+    expect(['detected', 'diagnosed', 'planned', 'approved'].map(pdsaStage)).toEqual(['Plan', 'Plan', 'Plan', 'Plan'])
+    expect(pdsaStage('executed')).toBe('Do')
+    expect(['verifying', 'verified', 'verification_failed'].map(pdsaStage)).toEqual(['Study', 'Study', 'Study'])
+    expect(['resolved', 'undone', 'escalated'].map(pdsaStage)).toEqual(['Act', 'Act', 'Act'])
+    expect(pdsaStage('something_new')).toBeNull()
   })
 })

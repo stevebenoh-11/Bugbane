@@ -584,3 +584,18 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
 ## D-084 `demo.py` is stdlib-only (Phase 12)
 - **Choice:** it runs with `python3` on a fresh clone or the VM, like `verify_resilience.py`; its
   tests live in `scripts/tests` (collected by `make test`).
+
+## D-085 Apply the AdoptionLab.AI methodology, without an integration (adoption)
+- **Problem:** the hackathon requires visible use of AdoptionLab.AI (adoptionlabai.learnworlds.com),
+  a human-centred AI adoption training programme (GenAI belts, PDSA cycle, people-first, governed
+  pilots). It has no API or SDK, so there is nothing to call.
+- **Choice:** apply the methodology instead of inventing an integration: `docs/ADOPTION.md` maps
+  PDSA onto the existing pipeline (Plan = Diagnoser RCA + action choice, Do = Executor, Study =
+  Verifier, Act = knowledge base / next plan / undo), shows how the policy, approvals and grounded
+  claims keep operators in control, and lays out a governed pilot on the existing autonomy modes
+  (`off` → `suggest` → `auto`); the dashboard timeline tags each step Plan / Do / Study / Act (a
+  display-only mapping in `logic.ts`); a 30 s demo segment (Proof shortened to 20 s, Close to
+  10 s, the 7-minute total unchanged); one README line; a DISCLOSURE row. The "Team AI readiness"
+  table is a placeholder: no belt certificate is claimed.
+- **Reason:** satisfies the requirement honestly with small, reversible changes; no runtime
+  behaviour, API or acceptance check changes.

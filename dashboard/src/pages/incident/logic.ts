@@ -115,6 +115,39 @@ export const STAGES: readonly Stage[] = [
   { key: 'resolved', label: 'Verified / resolved', kinds: ['verified', 'resolved'] },
 ]
 
+/**
+ * PDSA stage of a timeline step (AdoptionLab.AI methodology, docs/ADOPTION.md, D-085). A label
+ * only: it changes no behaviour. Plan = understand and choose an action; Do = execute it;
+ * Study = verify it against the SLOs; Act = keep (resolve + record in the KB) or adjust (undo,
+ * escalate, next plan).
+ */
+export type PdsaStage = 'Plan' | 'Do' | 'Study' | 'Act'
+
+const PDSA: Readonly<Record<string, PdsaStage>> = {
+  detected: 'Plan',
+  correlated: 'Plan',
+  investigating: 'Plan',
+  security_flag: 'Plan',
+  diagnosed: 'Plan',
+  planned: 'Plan',
+  approval_requested: 'Plan',
+  approved: 'Plan',
+  rejected: 'Plan',
+  approval_expired: 'Plan',
+  executed: 'Do',
+  verifying: 'Study',
+  verified: 'Study',
+  verification_failed: 'Study',
+  undone: 'Act',
+  resolved: 'Act',
+  escalated: 'Act',
+}
+
+/** The PDSA stage of a timeline kind, or null for a kind this dashboard does not know. */
+export function pdsaStage(kind: string): PdsaStage | null {
+  return PDSA[kind] ?? null
+}
+
 export type StageStatus = 'done' | 'current' | 'todo' | 'failed'
 
 /** Status of each pipeline stage, derived from the timeline kinds seen so far. */

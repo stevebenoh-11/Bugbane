@@ -71,10 +71,16 @@
 @keyframes inc-pulse { 50% { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .inc-stage-current .inc-stage-dot { animation: none; } }
 .inc-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.inc-tl { display: grid; grid-template-columns: 22px 130px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.inc-tl { display: grid; grid-template-columns: 22px 44px 130px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .inc-tl:last-child { border-bottom: none; }
 .inc-tl-icon { text-align: center; }
 .inc-tl-kind { color: var(--muted); text-transform: capitalize; }
+/* PDSA stage tag (AdoptionLab.AI, docs/ADOPTION.md) */
+.inc-pdsa { font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; text-align: center; border-radius: 4px; padding: 1px 0; }
+.inc-pdsa-plan { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.inc-pdsa-do { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.inc-pdsa-study { color: #b392f0; background: color-mix(in srgb, #b392f0 14%, transparent); }
+.inc-pdsa-act { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 .inc-tl-msg { color: var(--text); overflow-wrap: anywhere; }
 .inc-tl-ts { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .inc-tone-ok .inc-tl-kind { color: var(--ok); }
