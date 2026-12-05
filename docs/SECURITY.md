@@ -148,7 +148,14 @@ detected).
 - The dashboard's nginx sends `Content-Security-Policy` (`default-src 'self'`, no inline scripts,
   `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and
   `Referrer-Policy: same-origin` ([dashboard/nginx.conf](../dashboard/nginx.conf)); it runs
-  non-root on a read-only filesystem.
+  non-root on a read-only filesystem. Until D-087 a location-level `add_header Cache-Control`
+  silently dropped these headers on the page and its assets; caching now uses `expires`, and the
+  Playwright audit runs the dashboard under the enforced CSP.
+- The Flutter companion ([companion/nginx.conf](../companion/nginx.conf), D-086) sends the same
+  headers; its CSP adds only `'wasm-unsafe-eval'` (the CanvasKit WebAssembly renderer), `blob:`
+  workers and images, and `data:` fonts, and every asset, fonts included, comes from its own
+  origin. It keeps the login token in
+  memory only, is loopback-only locally and not published in the cloud.
 - Containers: brain, executor and ShopLite images run as non-root users.
 
 ## 9. Known limitations
@@ -182,7 +189,8 @@ Stated plainly so they are not mistaken for guarantees:
 8. **Rate limits are process-local** (login, Ask Sentinel). The login limit keys on the TCP peer:
    behind the dashboard's nginx (and Caddy) the brain sees the proxy's address, so failed logins
    from anyone count against one shared bucket (5 per minute), which also makes login lockout a
-   cheap denial of service. Trusting `X-Forwarded-For` from the proxy would fix it.
+   cheap denial of service. Trusting `X-Forwarded-For` from the proxy would fix it. Locally the
+   companion's nginx is a second bucket (loopback-only, D-086).
 9. **Local stack is plain HTTP** on loopback; TLS exists only in the cloud deployment.
 10. **Auth can be off** when `JWT_SECRET`/`ADMIN_PASSWORD` are unset (bare dev runs, tests); the
     Compose stack always generates them and `SENTINEL_ENV=cloud` refuses to start without them.

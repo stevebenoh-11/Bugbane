@@ -313,6 +313,23 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  companion:
+    build: ./companion
+    image: sentinel-companion:dev
+    container_name: sentinel-companion
+    # Flutter web companion (D-086): nginx (non-root, :8080) serves the build and proxies /api to the
+    # brain. Incidents, approvals and health; the dashboard on :3000 stays the full console.
+    ports:
+      - "127.0.0.1:3001:8080"
+    networks: [sentinelnet]
+    logging: *logging
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on:
+      sentinel-brain:
+        condition: service_healthy
+    restart: unless-stopped
+
   loadgen:
     build: ./demo-app/loadgen
     image: shoplite-loadgen:dev

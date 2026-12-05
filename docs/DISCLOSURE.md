@@ -6,13 +6,14 @@ in the lock files: [sentinel_brain/requirements.lock](../sentinel_brain/requirem
 [sentinel_executor/requirements.lock](../sentinel_executor/requirements.lock),
 [demo-app/service/requirements.lock](../demo-app/service/requirements.lock),
 [demo-app/loadgen/requirements.lock](../demo-app/loadgen/requirements.lock),
-[requirements-dev.lock](../requirements-dev.lock) and
-[dashboard/package-lock.json](../dashboard/package-lock.json). Versions below are copied from
-them; licences from the installed package metadata.
+[requirements-dev.lock](../requirements-dev.lock),
+[dashboard/package-lock.json](../dashboard/package-lock.json) and
+[companion/pubspec.lock](../companion/pubspec.lock). Versions below are copied from them; licences
+from the installed package metadata.
 
-Everything else (the brain, executor, agents, detectors, policy engine, dashboard, eval harness,
-and the ShopLite demo shop in `demo-app/`) was written for this project. ShopLite imitates no real
-product.
+Everything else (the brain, executor, agents, detectors, policy engine, dashboard, Flutter
+companion app, eval harness, and the ShopLite demo shop in `demo-app/`) was written for this
+project. ShopLite imitates no real product.
 
 ## 1. AI development tools (used to build the project)
 
@@ -34,7 +35,7 @@ Instructions given to Claude Code live in [CLAUDE.md](../CLAUDE.md) and [BUILD_P
 | **sslip.io** (wildcard DNS: `<ip>.sslip.io` resolves to `<ip>`) | Public name for the cloud VM when no domain is configured | Cloud deployment only |
 | **get.docker.com** install script | Installs Docker Engine + Compose on the VM if missing ([scripts/deploy_cloud.sh](../scripts/deploy_cloud.sh)) | Cloud deployment only |
 | **api.ipify.org** | Finds the VM's public IPv4 for the default `<ip>.sslip.io` name (deploy script, on the VM) | Cloud deployment only, when `SENTINEL_DOMAIN` is not set |
-| Docker Hub, Microsoft Container Registry, PyPI, npm registry, Ubuntu apt mirrors | Downloading the images and packages below | Build / deploy time |
+| Docker Hub, Microsoft Container Registry, GitHub Container Registry, PyPI, npm registry, pub.dev, Ubuntu apt mirrors | Downloading the images and packages below | Build / deploy time |
 
 Safeguards around the model are described in [AI_IMPLEMENTATION.md](AI_IMPLEMENTATION.md) section
 12 and [SECURITY.md](SECURITY.md): the model has only read-only tools, never chooses or runs an
@@ -103,6 +104,25 @@ Direct dependencies from [dashboard/package.json](../dashboard/package.json), re
 | @playwright/test | 1.65.2 | End-to-end tests | Apache-2.0 |
 | @types/node, @types/react, @types/react-dom | 26.6.11, 19.3.3, 19.3.0 | Type definitions | MIT |
 
+## 4a. Companion app (Flutter, pub.dev)
+
+The phone/web companion in `companion/` (D-086). Direct dependencies from
+[companion/pubspec.yaml](../companion/pubspec.yaml), resolved versions from `pubspec.lock`:
+
+| Component | Version | Purpose | Licence |
+|---|---|---|---|
+| Flutter SDK (framework, engine, CanvasKit renderer, `flutter_test`) | 3.44.0 | UI toolkit; the web build bundles the engine | BSD-3-Clause; the build ships every third-party notice of the engine in `assets/NOTICES` |
+| http | 1.6.0 | REST client for the brain's API | BSD-3-Clause |
+| flutter_lints (+ lints 5.1.1) | 5.0.0 | Analyzer rules (development only) | BSD-3-Clause |
+| Roboto font (Regular, Medium, Bold) | from the Flutter SDK's `material_fonts` | Bundled into the app so the web build never fetches Google Fonts ([licence](../companion/assets/fonts/Roboto_LICENSE.txt)) | Apache-2.0 |
+| Flutter `create` template files | 3.44.0 | `companion/web/` icons, favicon, manifest and `index.html` skeleton | BSD-3-Clause |
+
+Transitive packages (all from pub.dev, licences read from each package's `LICENSE`):
+material_color_utilities 0.13.0 (Apache-2.0); async, characters, collection, http_parser, meta,
+path, source_span, string_scanner, term_glyph, typed_data, vector_math, web (BSD-3-Clause); and,
+for the tests only, boolean_selector, leak_tracker*, matcher, stack_trace, stream_channel,
+test_api, vm_service (BSD-3-Clause) plus clock and fake_async (Apache-2.0).
+
 ## 5. Container images
 
 | Image | Used for | Licence |
@@ -113,7 +133,8 @@ Direct dependencies from [dashboard/package.json](../dashboard/package.json), re
 | `prom/prometheus:v3.16.0` | Metrics scraping with Docker discovery | Apache-2.0 |
 | `tecnativa/docker-socket-proxy` (pinned by digest `sha256:be1ac64f…`) | Read-only Docker API for Prometheus and the brain | Apache-2.0 |
 | `node:24-alpine` | Dashboard build stage only | MIT (Node.js) |
-| `nginxinc/nginx-unprivileged:stable-alpine` | Serves the dashboard, proxies `/api` and `/ws` | BSD-2-Clause (nginx) |
+| `nginxinc/nginx-unprivileged:stable-alpine` | Serves the dashboard and the companion, proxies `/api` (and `/ws` for the dashboard) | BSD-2-Clause (nginx) |
+| `ghcr.io/cirruslabs/flutter:3.44.0` (pinned by digest `sha256:46691e31…`) | Companion build stage, and `scripts/flutter.sh` (`make companion-test`): no local Flutter SDK needed | BSD-3-Clause (Flutter SDK); image published by Cirrus Labs |
 | `caddy:2.10-alpine` (Caddy 2) | Cloud edge: automatic HTTPS, reverse proxy ([deploy/Caddyfile](../deploy/Caddyfile)) | Apache-2.0 |
 | `mcr.microsoft.com/playwright:v1.65.2-noble` | Runs the Playwright e2e tests (`make e2e`; tag follows the installed `@playwright/test`) | Apache-2.0 |
 

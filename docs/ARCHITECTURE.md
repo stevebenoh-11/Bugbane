@@ -6,13 +6,15 @@ one VM) is in [CLOUD_DEPLOYMENT.md](CLOUD_DEPLOYMENT.md).
 
 ## 1. Containers and networks
 
-All containers come from [docker-compose.yml](../docker-compose.yml) (13 services).
+All containers come from [docker-compose.yml](../docker-compose.yml) (14 services).
 
 ```mermaid
 flowchart TB
   browser([Browser])
+  phone([Phone or browser])
   subgraph sentinelnet
     dash["dashboard<br/>nginx-unprivileged, read-only fs<br/>127.0.0.1:3000"]
+    comp["companion (Flutter web)<br/>nginx-unprivileged, read-only fs<br/>127.0.0.1:3001"]
     brain["sentinel-brain :8000<br/>FastAPI, agents, REST, /ws<br/>127.0.0.1:8000"]
     sdb[("sentinel-db<br/>Postgres 16")]
     exec["sentinel-executor :8100<br/>not published"]
@@ -31,6 +33,7 @@ flowchart TB
   sock[("/var/run/docker.sock")]
 
   browser --> dash -- "/api, /ws (same origin)" --> brain
+  phone --> comp -- "/api (same origin)" --> brain
   brain --> sdb
   brain -- "signed ticket (HMAC-SHA256)" --> exec
   brain -- "Docker API, GET" --> proxy -- "mounted :ro" --> sock
@@ -50,6 +53,7 @@ flowchart TB
 | `prometheus` | sentinelnet, shopnet | `127.0.0.1:9090` | service discovery through the proxy (D-008, D-026) |
 | `sentinel-db` | sentinelnet | none | none |
 | `dashboard` | sentinelnet | `127.0.0.1:3000` | none; proxies `/api` and `/ws` to the brain (D-056) |
+| `companion` | sentinelnet | `127.0.0.1:3001` (not in the cloud) | none; Flutter web build, proxies `/api` to the brain (D-086) |
 | ShopLite `gateway`, `orders`, `payments`, `inventory` | shopnet | gateway only, `127.0.0.1:8080` | none |
 | `shop-db`, `redis`, `loadgen` | shopnet | none | none |
 
@@ -305,6 +309,13 @@ React 19 + Vite + TypeScript (strict), React Flow for the service map, Recharts 
 Chaos Lab, Security, Knowledge base, Evaluation, Audit log. It is built into an unprivileged nginx
 image that serves the SPA with security headers and proxies `/api` and `/ws` to the brain, so the
 browser talks to one origin ([dashboard/nginx.conf](../dashboard/nginx.conf), D-056).
+
+**Companion app** ([companion/](../companion/), D-086): a Flutter app for the on-call engineer's
+phone or browser with five screens (login, incidents, incident detail with the PDSA-tagged
+timeline, approvals, health). It uses the same REST API, polls instead of opening the WebSocket,
+and never runs chaos or changes settings. The web build is served the same way as the dashboard
+([companion/nginx.conf](../companion/nginx.conf)); a native build points `SENTINEL_API` at the
+brain's HTTPS URL.
 
 ## 8. Failure handling of Sentinel itself
 

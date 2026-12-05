@@ -11,7 +11,8 @@ PYPINS := --python-version 3.12
 
 .PHONY: help install lock check-node images up down reset logs ps test test-py test-ui lint lint-py \
 	    lint-ui fmt chaos verify-chaos verify-telemetry verify-incidents verify-rca verify-remediation \
-	    verify-healing verify-security verify-differentiators verify-resilience e2e demo eval eval-report deploy
+	    verify-healing verify-security verify-differentiators verify-resilience e2e companion-test demo eval \
+	    eval-report deploy
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -125,6 +126,10 @@ verify-resilience: $(BIN)/.installed ## Phase 11 acceptance: kill-brain resume, 
 
 e2e: $(BIN)/.installed $(DASH)/node_modules/.installed ## Playwright e2e in the official image against :3000 (SENTINEL_E2E_S1=1 adds the full S1 run; ARGS=...)
 	$(BIN)/python scripts/run_e2e.py $(ARGS)
+
+companion-test: ## Flutter companion: analyze + unit/widget tests in the pinned Flutter image (D-086)
+	./scripts/flutter.sh analyze
+	./scripts/flutter.sh test
 
 # ---------- later phases ----------
 eval: $(BIN)/.installed ## Evaluation harness S1-S9 (RUNS=1 MODE=ai|rules_only|both SCENARIOS=S1,S4 RESUME=<results.json>)

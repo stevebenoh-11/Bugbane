@@ -513,3 +513,30 @@ line and docs table row; DISCLOSURE row; D-085. No integration: AdoptionLab.AI h
 **Verified:** dashboard tsc, oxlint and vitest (new test: every timeline kind maps to its PDSA
 stage); full pytest; `make lint`; `make ps`; the Playwright audit and smoke specs against the
 rebuilt dashboard.
+
+### Companion: Flutter app for phones and the web (2026-12-06) — done
+**Built:** `companion/`, a Flutter app next to the React dashboard (D-086): login, incidents, incident
+detail (PDSA-tagged timeline, hypotheses with verified/unverified claims, plan, actions, evidence
+with quarantined content withheld), approvals (approve/reject with a reason, `operator` role) and
+health. Same REST API, unchanged. Served by an unprivileged nginx on `127.0.0.1:3001` (compose
+service `companion`, 14 services now); not published in the cloud. Flutter runs in a digest-pinned
+image (`scripts/flutter.sh`, `make companion-test`), so no local SDK. Screen-reader labels on
+incident cards, timeline steps and section headings. Docs: `companion/README.md`, README,
+ARCHITECTURE, SECURITY, DISCLOSURE (Flutter, pub packages, Roboto, the Flutter image).
+
+**Verified:** `flutter analyze` clean and 12 unit/widget tests (fake brain); Playwright
+`companion.spec.ts` on a 412×915 phone viewport against the live stack: signs in, opens an incident,
+finds the PDSA-tagged steps, Approvals and Health, with no console error, no HTTP error and no
+request leaving the origin under the CSP; `make lint`; `make test` (1321 pytest, 86 Vitest); all
+Playwright specs (6 passed, S1 opt-in skipped); cloud compose publishes only Caddy; 14 containers
+healthy; 360 doc links resolve.
+
+**Fixed during verification:**
+- The dashboard's security headers (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`) were never
+  sent for the page or its assets: a location-level `add_header Cache-Control` replaced them
+  (D-087). Caching now uses `expires`; the headers are confirmed with `curl -I` on both apps.
+- Flutter web fetched Roboto from fonts.gstatic.com (blocked by the CSP, blank page): the font is
+  bundled. Semantics were enabled before the binding existed (blank page): fixed at start-up.
+
+**Known issues:** native Android/iOS builds were not produced (web build only); the companion
+polls instead of using the WebSocket.

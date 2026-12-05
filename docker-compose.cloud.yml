@@ -6,8 +6,9 @@
 #   internet -> :80/:443 caddy (automatic HTTPS for SENTINEL_DOMAIN, e.g. <public-ip>.sslip.io)
 #            -> dashboard:8080 (nginx: SPA, /api and /ws proxied to the brain) -> sentinel-brain
 #
-# Nothing else is published: brain, executor, Prometheus, both databases and the ShopLite gateway
-# are reachable only on the internal networks (`!reset []` drops the base file's loopback ports).
+# Nothing else is published: brain, executor, Prometheus, both databases, the ShopLite gateway and
+# the Flutter companion (D-086) are reachable only on the internal networks (`!reset []` drops the
+# base file's loopback ports).
 # Chaos Lab: CHAOS_ENABLED in .env (true for the demo; SENTINEL_ENV=cloud follows it, and the
 # endpoints still need a login with the required role).
 name: sentinel
@@ -73,6 +74,10 @@ services:
       start_period: 5s
 
   gateway:
+    ports: !reset []
+
+  # Local-only in the cloud: Caddy routes the domain to the dashboard alone (D-086).
+  companion:
     ports: !reset []
 
 networks:

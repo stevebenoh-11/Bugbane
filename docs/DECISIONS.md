@@ -599,3 +599,48 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   table is a placeholder: no belt certificate is claimed.
 - **Reason:** satisfies the requirement honestly with small, reversible changes; no runtime
   behaviour, API or acceptance check changes.
+
+## D-086 Flutter companion app next to the React dashboard (companion)
+- **Problem:** the request was "use Flutter for the frontend". Rewriting the React dashboard
+  (nine pages, React Flow map, Recharts, live WebSocket, Chaos Lab, Playwright and Vitest suites
+  that the phase acceptance checks rely on) in Flutter would break verified phases days before
+  submission and add nothing an operator needs.
+- **Choice:** a separate Flutter app, `companion/`, for the on-call engineer's phone or browser:
+  login, incidents (open ones first, then by priority score), incident detail
+  (header, PDSA-tagged timeline, hypotheses with verified/unverified claims, plan, actions,
+  evidence with quarantined content withheld), approvals (approve/reject with the same 5–500
+  character reason rule and the `operator` role check) and health (degraded-mode banner,
+  components, autonomy mode, baseline). It reads and decides; it never runs chaos or changes
+  settings. It uses the existing REST API unchanged (`docs/API.md`), keeps the token in memory
+  only, and polls every 5–15 s instead of opening the WebSocket.
+  - **Toolchain in Docker:** the Flutter SDK runs from the digest-pinned
+    `ghcr.io/cirruslabs/flutter:3.44.0` image (`scripts/flutter.sh`, `make companion-test`, the
+    Dockerfile's build stage), so nobody installs an SDK; `pubspec.lock` is enforced at build.
+  - **Serving:** an unprivileged nginx on `127.0.0.1:3001` (`companion` service, read-only
+    filesystem) serves the web build and proxies `/api` to the brain, like the dashboard. The CSP
+    adds only `'wasm-unsafe-eval'` (the CanvasKit renderer is WebAssembly), `blob:` workers and
+    images, and `data:` fonts; the build uses `--no-web-resources-cdn` and bundles Roboto, so the
+    app makes no request outside its origin (checked by `dashboard/e2e/companion.spec.ts`).
+  - **Accessibility:** the web build turns on Flutter's semantics tree at start-up; incident
+    cards, timeline steps ("Plan: detected. …") and section headings carry explicit labels, which
+    is also what the Playwright spec drives.
+  - **Cloud:** the companion is not published (`ports: !reset []`); Caddy still routes only to
+    the dashboard. Login throttling is keyed by the proxy's address (SECURITY.md limitations), so
+    the companion's nginx is a second bucket; it is loopback-only, so this changes nothing
+    reachable from outside.
+- **Reason:** gives a real Flutter frontend for the mobile use case with zero risk to the
+  verified dashboard, API and acceptance checks. A native Android/iOS build uses the same code
+  (`--dart-define=SENTINEL_API=https://…`) but needs a local SDK and was not produced here.
+
+## D-087 nginx security headers were dropped by location-level `add_header` (companion)
+- **Problem:** found while serving the companion: the dashboard's `location /` and
+  `location /assets/` each had `add_header Cache-Control …`. In nginx an `add_header` inside a
+  location replaces every server-level `add_header`, so the CSP, `X-Frame-Options`,
+  `X-Content-Type-Options` and `Referrer-Policy` documented in SECURITY.md were never sent for the
+  page or its assets (only `/api` responses, which had no `add_header` of their own, kept them).
+- **Choice:** set caching with `expires -1` (index, SPA routes) and `expires max` (hashed assets),
+  which emit `Cache-Control` without touching the inherited headers; the companion's nginx uses
+  the same pattern.
+- **Reason:** the documented headers are now really sent. Verified in a browser: the dashboard
+  audit spec reports no CSP violations, and the companion spec finds no console errors under its
+  CSP.
