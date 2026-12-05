@@ -48,4 +48,46 @@ void main() {
     expect(percent(null), '—');
     expect(formatParams({'service': 'orders', 'replicas': 2}), 'service=orders, replicas=2');
   });
+
+  test('stage rail follows the dashboard rule', () {
+    // Approval requested: everything before "planned" is done, "planned" is current.
+    final waiting = stageStatuses(['detected', 'diagnosed', 'approval_requested'], 'AWAITING_APPROVAL');
+    expect(waiting.sublist(0, 4), everyElement(StageStatus.done));
+    expect(waiting[4], StageStatus.current);
+    expect(waiting.sublist(5), everyElement(StageStatus.todo));
+    // Resolved: every stage up to and including "resolved" is done.
+    expect(stageStatuses(['detected', 'executed', 'verified'], 'RESOLVED'), everyElement(StageStatus.done));
+    // Escalated: the latest stage reached is marked failed.
+    final escalated = stageStatuses(['detected', 'executed', 'verification_failed'], 'ESCALATED');
+    expect(escalated[6], StageStatus.failed);
+    expect(stageStatuses(const [], 'OPEN'), everyElement(StageStatus.todo));
+  });
+
+  test('operator language', () {
+    expect(humanize('dependency_failure'), 'dependency failure');
+    expect(humanize('AWAITING_APPROVAL'), 'awaiting approval');
+    expect(actionTitle('isolate_service', {'service': 'inventory'}), 'Isolate inventory');
+    expect(actionTitle('restart_service', {'service': 'orders'}), 'Restart orders');
+    expect(actionTitle('flush_cache', {'service': 'catalog'}), 'Flush cache · catalog');
+    expect(actionTitle('notify_oncall', const {}), 'Notify oncall');
+  });
+
+  test('ago clamps clock skew; countdown counts down and stops', () {
+    final now = DateTime.utc(2026, 12, 6, 12);
+    expect(ago(now.add(const Duration(hours: 13)), now: now), 'just now');
+    expect(ago(now.subtract(const Duration(minutes: 3)), now: now), '3m ago');
+    expect(countdown(now.add(const Duration(minutes: 4, seconds: 59)), now: now), '4:59');
+    expect(countdown(now.add(const Duration(hours: 1, minutes: 2, seconds: 3)), now: now), '1:02:03');
+    expect(countdown(now.subtract(const Duration(seconds: 1)), now: now), isNull);
+  });
+
+  test('reason hint counts what is missing; load errors never show raw exceptions', () {
+    expect(reasonHint(''), contains('required'));
+    expect(reasonHint('abc'), '2 more characters');
+    expect(reasonHint('abcd'), '1 more character');
+    expect(reasonHint('root cause'), isNull);
+    expect(loadErrorText(Exception('SocketException: x')), isNot(contains('SocketException')));
+    expect(loadErrorText(Exception(), status: 403), contains('role'));
+    expect(loadErrorText(Exception(), status: 503), contains('error'));
+  });
 }

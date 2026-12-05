@@ -37,6 +37,9 @@ class SentinelApi {
   final http.Client _client;
   final Uri _base;
 
+  /// The brain's origin (the live WebSocket is derived from it).
+  Uri get baseUrl => _base;
+
   /// The JWT; held in memory only (never written to storage).
   String? token;
   User? user;

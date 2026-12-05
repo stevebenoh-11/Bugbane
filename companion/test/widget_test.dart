@@ -117,6 +117,8 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextField, 'Reason (required, 5–500 characters)'), 'inventory is the root cause');
     await tester.pump();
+    await tester.ensureVisible(approve); // the decision sits below the evidence, as on a phone
+    await tester.pumpAndSettle();
     await tester.tap(approve);
     await tester.pumpAndSettle();
 

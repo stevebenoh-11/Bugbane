@@ -1,0 +1,513 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T19:48:17.946487+00:00",
+  "title": "Design System: Sentinel",
+  "extensions": {
+    "colorMeta": {
+      "midnight-floor": {
+        "role": "neutral",
+        "displayName": "Midnight Floor",
+        "canonical": "oklch(16.8% 0.018 263.9)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#24262c",
+          "#41454d",
+          "#616671",
+          "#848994",
+          "#aaaeb7",
+          "#ced1d7",
+          "#eceef2"
+        ]
+      },
+      "console-slate": {
+        "role": "neutral",
+        "displayName": "Console Slate",
+        "canonical": "oklch(21.0% 0.029 266.1)",
+        "tonalRamp": [
+          "#090b0f",
+          "#23262f",
+          "#3f4552",
+          "#5e6677",
+          "#81899b",
+          "#a8aebc",
+          "#ccd1db",
+          "#ebeef5"
+        ]
+      },
+      "raised-slate": {
+        "role": "neutral",
+        "displayName": "Raised Slate",
+        "canonical": "oklch(24.6% 0.038 266.2)",
+        "tonalRamp": [
+          "#090b10",
+          "#212631",
+          "#3d4556",
+          "#5c667d",
+          "#7f89a1",
+          "#a6aec0",
+          "#cbd1de",
+          "#ebeef7"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(31.1% 0.048 264.2)",
+        "tonalRamp": [
+          "#080b12",
+          "#202634",
+          "#3a455a",
+          "#586682",
+          "#7b89a7",
+          "#a3aec5",
+          "#c9d1e1",
+          "#e9eff9"
+        ]
+      },
+      "readout-white": {
+        "role": "neutral",
+        "displayName": "Readout White",
+        "canonical": "oklch(91.4% 0.020 260.2)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#23272c",
+          "#40454e",
+          "#606672",
+          "#828a95",
+          "#a9aeb7",
+          "#cdd1d8",
+          "#eceff3"
+        ]
+      },
+      "dim-label": {
+        "role": "neutral",
+        "displayName": "Dim Label",
+        "canonical": "oklch(65.7% 0.036 261.0)",
+        "tonalRamp": [
+          "#090b10",
+          "#212731",
+          "#3c4555",
+          "#5a677b",
+          "#7d8a9f",
+          "#a5afbf",
+          "#cad1dd",
+          "#eaeff6"
+        ]
+      },
+      "signal-blue": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "oklch(69.4% 0.164 254.3)",
+        "tonalRamp": [
+          "#000b20",
+          "#002552",
+          "#00438a",
+          "#0164c0",
+          "#398ae7",
+          "#77b1f8",
+          "#acd4ff",
+          "#d8f1ff"
+        ]
+      },
+      "all-clear-green": {
+        "role": "secondary",
+        "displayName": "All-Clear Green",
+        "canonical": "oklch(71.2% 0.164 154.1)",
+        "tonalRamp": [
+          "#001103",
+          "#00320f",
+          "#00581f",
+          "#007f36",
+          "#00a459",
+          "#6bc48b",
+          "#a7e1b9",
+          "#d5f9df"
+        ]
+      },
+      "standby-amber": {
+        "role": "secondary",
+        "displayName": "Standby Amber",
+        "canonical": "oklch(77.6% 0.142 77.4)",
+        "tonalRamp": [
+          "#150800",
+          "#3b1f00",
+          "#663900",
+          "#925700",
+          "#b77c00",
+          "#d3a55e",
+          "#ebcc9d",
+          "#ffebce"
+        ]
+      },
+      "alarm-red": {
+        "role": "secondary",
+        "displayName": "Alarm Red",
+        "canonical": "oklch(65.2% 0.195 18.8)",
+        "tonalRamp": [
+          "#1f0003",
+          "#4f000f",
+          "#860020",
+          "#bc1437",
+          "#e64959",
+          "#fb868a",
+          "#ffb7b8",
+          "#ffdfde"
+        ]
+      },
+      "sev-critical": {
+        "role": "tertiary",
+        "displayName": "Severity Critical",
+        "canonical": "oklch(65.2% 0.195 18.8)",
+        "tonalRamp": [
+          "#1f0003",
+          "#4f000f",
+          "#860020",
+          "#bc1437",
+          "#e64959",
+          "#fb868a",
+          "#ffb7b8",
+          "#ffdfde"
+        ]
+      },
+      "sev-high": {
+        "role": "tertiary",
+        "displayName": "Severity High",
+        "canonical": "oklch(71.4% 0.159 49.0)",
+        "tonalRamp": [
+          "#1b0400",
+          "#471300",
+          "#782700",
+          "#aa4000",
+          "#d2661e",
+          "#e9976a",
+          "#fdc2a3",
+          "#ffe5d2"
+        ]
+      },
+      "sev-medium": {
+        "role": "tertiary",
+        "displayName": "Severity Medium",
+        "canonical": "oklch(82.5% 0.151 92.6)",
+        "tonalRamp": [
+          "#120a00",
+          "#352300",
+          "#5c4000",
+          "#856000",
+          "#a98500",
+          "#c6ac55",
+          "#e2d098",
+          "#f9eecb"
+        ]
+      },
+      "sev-low": {
+        "role": "tertiary",
+        "displayName": "Severity Low",
+        "canonical": "oklch(71.0% 0.119 243.9)",
+        "tonalRamp": [
+          "#000c1a",
+          "#002944",
+          "#004974",
+          "#126ca4",
+          "#4290ca",
+          "#7db4e1",
+          "#b0d6f6",
+          "#daf2ff"
+        ]
+      },
+      "study-violet": {
+        "role": "tertiary",
+        "displayName": "Study Violet",
+        "canonical": "oklch(72.7% 0.137 299.1)",
+        "tonalRamp": [
+          "#0e061a",
+          "#2c1c46",
+          "#4e3477",
+          "#7250a8",
+          "#9575ce",
+          "#b7a0e5",
+          "#d7c8f8",
+          "#f2e9ff"
+        ]
+      },
+      "ink-on-blue": {
+        "role": "neutral",
+        "displayName": "Ink on Blue",
+        "canonical": "oklch(17.2% 0.035 257.2)",
+        "tonalRamp": [
+          "#080b10",
+          "#202730",
+          "#3b4655",
+          "#59677b",
+          "#7c8a9e",
+          "#a4afbf",
+          "#cad2dd",
+          "#eaeff6"
+        ]
+      },
+      "ink-on-green": {
+        "role": "neutral",
+        "displayName": "Ink on Green",
+        "canonical": "oklch(17.3% 0.030 158.5)",
+        "tonalRamp": [
+          "#080c0a",
+          "#202923",
+          "#3a4940",
+          "#586c60",
+          "#7b8f83",
+          "#a3b2a9",
+          "#c9d4cd",
+          "#e9f0ec"
+        ]
+      },
+      "ink-on-amber": {
+        "role": "neutral",
+        "displayName": "Ink on Amber",
+        "canonical": "oklch(18.8% 0.030 81.9)",
+        "tonalRamp": [
+          "#0d0b07",
+          "#2b261d",
+          "#4c4436",
+          "#6f6553",
+          "#928876",
+          "#b5ad9f",
+          "#d6d0c6",
+          "#f2eee8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page and incident titles."
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "KPI tile readouts; tabular numerals."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section titles and node names."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text; dense panels step down to 13px, metadata to 12px."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase tracked frame text: KPI labels, table headers, badges."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Identifiers, diffs, payloads."
+      }
+    },
+    "shadows": [
+      {
+        "name": "trouble-ring",
+        "value": "0 0 0 4px rgba(239, 79, 95, 0.2)",
+        "purpose": "Down service node; 0.35 alpha for blast radius."
+      },
+      {
+        "name": "healthy-halo",
+        "value": "0 0 0 3px rgba(47, 191, 113, 0.18)",
+        "purpose": "Green status dot only."
+      },
+      {
+        "name": "active-marker",
+        "value": "inset 3px 0 0 #4c9eff",
+        "purpose": "Active nav item marker."
+      },
+      {
+        "name": "overlay-drop",
+        "value": "0 8px 24px rgb(0 0 0 / 45%)",
+        "purpose": "Priority-score tooltip, the only floating layer."
+      }
+    ],
+    "motion": [
+      {
+        "name": "pulse-status",
+        "value": "1.6s ease-in-out infinite (opacity 0.35)",
+        "purpose": "Live status dot."
+      },
+      {
+        "name": "pulse-stage",
+        "value": "1.4s ease-in-out infinite (opacity 0.4)",
+        "purpose": "Current timeline stage; disabled under reduced motion."
+      },
+      {
+        "name": "bar-fill",
+        "value": "width 0.3s ease",
+        "purpose": "Confidence bar fill."
+      },
+      {
+        "name": "spin",
+        "value": "0.8s linear infinite",
+        "purpose": "Spinner."
+      },
+      {
+        "name": "shimmer",
+        "value": "1.4s linear infinite",
+        "purpose": "Skeleton loading."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack",
+        "value": "960px"
+      },
+      {
+        "name": "incident-single-column",
+        "value": "1100px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Quiet secondary action; border turns Signal Blue on hover.",
+      "html": "<button class=\"ds-btn\">View incident</button>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;border-radius:6px;border:1px solid var(--border);font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:14px;font-weight:550;cursor:pointer;white-space:nowrap;transition:border-color .15s;background:var(--panel-2);color:var(--text)}.ds-btn:hover{border-color:var(--accent)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}.ds-btn:disabled{opacity:.45;cursor:not-allowed}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single decisive action on a screen (sign in, trigger scenario).",
+      "html": "<button class=\"ds-btn-primary\">Trigger S1</button>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;border-radius:6px;border:1px solid var(--border);font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:14px;font-weight:550;cursor:pointer;white-space:nowrap;transition:border-color .15s;background:var(--accent);border-color:var(--accent);color:#06101f}.ds-btn-primary:hover{filter:brightness(1.08)}.ds-btn-primary:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}"
+    },
+    {
+      "name": "Approve / Reject Pair",
+      "kind": "button",
+      "refersTo": "button-ok",
+      "description": "Approval decision: solid green approve, outlined red reject — never a solid red fill.",
+      "html": "<div class=\"ds-pair\"><button class=\"ds-btn-ok\">Approve</button><button class=\"ds-btn-danger\">Reject</button></div>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-pair{display:flex;gap:8px}.ds-btn-ok{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;border-radius:6px;border:1px solid var(--border);font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:14px;font-weight:550;cursor:pointer;white-space:nowrap;transition:border-color .15s;background:var(--ok);border-color:var(--ok);color:#04140b}.ds-btn-danger{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;border-radius:6px;border:1px solid var(--border);font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:14px;font-weight:550;cursor:pointer;white-space:nowrap;transition:border-color .15s;background:transparent;border-color:var(--bad);color:var(--bad)}.ds-btn-ok:hover,.ds-btn-danger:hover{filter:brightness(1.1)}.ds-btn-ok:focus-visible,.ds-btn-danger:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}"
+    },
+    {
+      "name": "Reason Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Input as a dark well below its panel; red border and reserved error line when invalid.",
+      "html": "<label class=\"ds-field\">Reason (required)<input class=\"ds-input\" placeholder=\"Why approve this rollback?\" /><span class=\"ds-err\">Reason must be 5–500 characters</span></label>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-field{display:flex;flex-direction:column;gap:4px;font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:12px;color:var(--muted);width:300px}.ds-input{font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 10px}.ds-input:focus{outline:2px solid var(--accent);outline-offset:1px;}.ds-input:invalid,.ds-input[aria-invalid=true]{border-color:var(--bad)}.ds-err{color:var(--bad);font-size:12px;min-height:16px}"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Dim items; active item gets Raised Slate and a 3px Signal Blue inset bar; amber count pill.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\">Overview</a><a href=\"#\" class=\"on\">Incidents</a><a href=\"#\">Approvals <span class=\"ds-count\">2</span></a><a href=\"#\">Chaos Lab</a></nav>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-nav{display:flex;flex-direction:column;gap:2px;padding:10px 8px;width:216px;background:var(--panel);font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:14px}.ds-nav a{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:6px;color:var(--muted);font-weight:500;text-decoration:none}.ds-nav a:hover{background:var(--panel-2);color:var(--text)}.ds-nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}.ds-nav a.on{background:var(--panel-2);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}.ds-count{min-width:20px;padding:0 6px;border-radius:10px;background:var(--warn);color:#1a1204;font-size:11px;font-weight:700;text-align:center}"
+    },
+    {
+      "name": "Status Badges",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Tint-not-fill pills: severity, state and tier always print their word.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge crit\">critical</span><span class=\"ds-badge high\">high</span><span class=\"ds-badge med\">medium</span><span class=\"ds-badge low\">low</span><span class=\"ds-badge ok\">resolved</span><span class=\"ds-badge warn\">T2</span></div>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-badges{display:flex;gap:6px;flex-wrap:wrap}.ds-badge{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;border:1px solid currentColor;font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:11px;font-weight:600;line-height:18px;letter-spacing:.03em;text-transform:uppercase}.crit{color:var(--sev-critical);background:rgba(239,79,95,.12)}.high{color:var(--sev-high);background:rgba(240,128,60,.12)}.med{color:var(--sev-medium);background:rgba(232,194,58,.1)}.low{color:var(--sev-low);background:rgba(90,169,230,.1)}.ok{color:var(--ok);background:rgba(47,191,113,.1)}.warn{color:var(--warn);background:rgba(232,169,58,.1)}"
+    },
+    {
+      "name": "Filter Pills",
+      "kind": "chip",
+      "refersTo": "filter-pill",
+      "description": "List filters; the active one gets a Signal Blue border and tint.",
+      "html": "<div class=\"ds-filters\"><button class=\"on\">Open</button><button>Resolved</button><button>All</button></div>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-filters{display:flex;gap:6px}.ds-filters button{height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:12px;cursor:pointer}.ds-filters button:hover{color:var(--text)}.ds-filters button:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}.ds-filters button.on{border-color:var(--accent);color:var(--text);background:rgba(76,158,255,.12)}"
+    },
+    {
+      "name": "Card with KPI tiles",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Flat Console Slate panel, quiet uppercase header, tabular metric readouts.",
+      "html": "<section class=\"ds-card\"><header>Service health</header><div class=\"ds-kpis\"><div class=\"ds-kpi\"><div class=\"l\">Open incidents</div><div class=\"v\">2</div><div class=\"s\">1 awaiting approval</div></div><div class=\"ds-kpi\"><div class=\"l\">MTTR</div><div class=\"v\">1m 42s</div><div class=\"s\">last 24 h</div></div></div></section>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;color:var(--text);width:420px}.ds-card header{min-height:44px;display:flex;align-items:center;padding:8px 14px;border-bottom:1px solid var(--border);font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.ds-kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px}.ds-kpi{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;min-height:92px}.ds-kpi .l{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}.ds-kpi .v{margin-top:4px;font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}.ds-kpi .s{font-size:11px;color:var(--muted)}"
+    },
+    {
+      "name": "Service Node",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Health-map node: 2px health-coloured border; red ring only when down / in blast radius.",
+      "html": "<div class=\"ds-nodes\"><div class=\"ds-node healthy\"><div class=\"t\">gateway <span>●</span></div><div class=\"m\">42 rps · p95 80ms</div></div><div class=\"ds-node down\"><div class=\"t\">inventory <span>✕</span></div><div class=\"m\">0 rps · down</div></div></div>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-nodes{display:flex;gap:16px;padding:16px;background:var(--bg)}.ds-node{width:172px;padding:8px 10px;border-radius:8px;background:var(--panel);border:2px solid var(--muted);color:var(--text);font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font-size:12px}.ds-node.healthy{border-color:var(--ok)}.ds-node.healthy span{color:var(--ok)}.ds-node.down{border-color:var(--bad);box-shadow:0 0 0 4px rgba(239,79,95,.2)}.ds-node.down span{color:var(--bad)}.ds-node .t{display:flex;justify-content:space-between;font-weight:650;font-size:13px}.ds-node .m{margin-top:2px;color:var(--muted);font-family:var(--mono);font-size:11px}"
+    },
+    {
+      "name": "Confidence Bar",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "6px meter; green ≥70%, amber ≥50%, red below, with tabular percentage.",
+      "html": "<div class=\"ds-bars\"><span class=\"ds-bar\"><span class=\"tr\"><span class=\"f ok\" style=\"width:84%\"></span></span><span class=\"lb\">84%</span></span><span class=\"ds-bar\"><span class=\"tr\"><span class=\"f warn\" style=\"width:56%\"></span></span><span class=\"lb\">56%</span></span></div>",
+      "css": ":host{--bg:#0b0f17;--panel:#121826;--panel-2:#182033;--border:#243049;--text:#dbe3f0;--muted:#8592a8;--accent:#4c9eff;--ok:#2fbf71;--warn:#e8a93a;--bad:#ef4f5f;--sev-critical:#ef4f5f;--sev-high:#f0803c;--sev-medium:#e8c23a;--sev-low:#5aa9e6;--mono:ui-monospace,\"SFMono-Regular\",\"JetBrains Mono\",Menlo,Consolas,monospace}.ds-bars{display:flex;flex-direction:column;gap:8px;width:260px;font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;color:var(--text)}.ds-bar{display:flex;align-items:center;gap:8px}.tr{flex:1;height:6px;border-radius:3px;background:var(--panel-2);border:1px solid var(--border);overflow:hidden}.f{display:block;height:100%;border-radius:3px;transition:width .3s ease}.f.ok{background:var(--ok)}.f.warn{background:var(--warn)}.lb{min-width:36px;font-size:12px;font-variant-numeric:tabular-nums;text-align:right}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Night-Shift Console",
+    "overview": "Sentinel looks like a control room at 3 a.m.: dark, still and orderly. Nothing competes for attention until something needs it. The resting state is a near-black floor with slate panels, hairline borders and small, dim uppercase labels. Colour is held back on purpose. When red or amber appears, it means something, and a room of judges or a tired operator sees it at once. The mood is calm, precise and quietly alarming.\n\nDensity is that of an engineer's instrument: 14px body text, tabular numerals, compact 8–16px gaps, and a fixed shell (sidebar plus top bar) that never moves when data arrives. Hierarchy comes from position, weight and tone rather than size. Only page headlines (20px) and metric readouts (24px) rise above body text. The one theme is dark, declared with `color-scheme: dark`.\n\nThe console stays out of fashion's way. No neon terminals, no marketing gradients, no rainbow chart walls. Every hue on screen does one of two jobs: it reports a state or marks the next action.",
+    "keyCharacteristics": [
+      "Near-black floor, two slate panel tones, hairline borders: depth by tone, not shadow.",
+      "Colour is semantic only: blue = act/current, green = all clear, amber = standby/needs a human, red = alarm.",
+      "Small uppercase tracked labels over large tabular readouts.",
+      "A fixed shell with no layout shift. Live data updates in place.",
+      "Monospace for identifiers (incident IDs, evidence IDs, scenario codes, diffs)."
+    ],
+    "rules": [
+      {
+        "name": "The Status-Only Colour Rule",
+        "body": "Hue on screen means state or the next action. If a colour cannot answer \"what state is this?\", it does not belong. Decorative colour is never allowed.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never-Colour-Alone Rule",
+        "body": "Every coloured state also carries text, a glyph or a shape: severity badges print the word, claims carry ✓/✗ and strike-through, quarantined evidence uses a dashed border, and down nodes get a ring. Medium severity (`sev-medium`) and Standby Amber are nearly the same hue, so the label must always be present.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tint-Not-Fill Rule",
+        "body": "Status badges, banners and flags use the status colour as text and border over a 10–14% tint of the same colour. Solid fills are reserved for decisive buttons (Primary, OK), the active segmented option and the nav count pill.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Numbers Rule",
+        "body": "Every number that updates live (KPIs, counts, countdowns, fact values, bar labels, priority scores) uses `font-variant-numeric: tabular-nums`, so digits never jitter as they change.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Frame Rule",
+        "body": "Frame text (card headings, labels, column headers) is small, uppercase and dim. Data text is larger and bright. Never invert this.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Shift Rule",
+        "body": "Live updates never move layout. The shell is fixed, skeletons reserve height, KPI tiles hold a minimum height, and form error lines keep a 16px minimum height even when empty.",
+        "section": "layout"
+      },
+      {
+        "name": "The Glow-Means-Trouble Rule",
+        "body": "Surfaces are flat. A ring or glow appears only to flag state (a down node, the blast radius, a healthy pulse), never for decoration or hover. The tooltip's drop shadow is the single exception, and only because it floats.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every colour from the CSS variables in `dashboard/src/index.css`. Add a variable before adding a hue.",
+      "**Do** pair every status colour with a word, glyph or shape (The Never-Colour-Alone Rule).",
+      "**Do** use the 10–14% tint plus a `currentColor` border for status indicators, and keep solid fills for the one decisive action.",
+      "**Do** set `tabular-nums` on any number that updates live.",
+      "**Do** reserve height for anything that loads or updates (skeletons, KPI minimum height, error lines). Live data must not move layout.",
+      "**Do** put identifiers (incident, evidence, action and scenario IDs) in the mono stack.",
+      "**Do** wrap every looping animation in `prefers-reduced-motion: reduce`. The current-stage pulse does this, but the status-dot pulse, spinner and skeleton shimmer do not yet.",
+      "**Do** change a colour in both places at once: `dashboard/src/index.css` and the companion's `SentinelTokens` in `companion/lib/theme.dart` (the only file there allowed to hold a colour)."
+    ],
+    "donts": [
+      "**Don't** use neon cyberpunk or hacker-movie styling: no green-on-black terminals, scanlines or glitch effects.",
+      "**Don't** use generic SaaS gradients or glassmorphism cards in the console. The existing exceptions (the blue-to-green brand-mark gradient, the radial glow behind the login card, and the top bar's backdrop blur) are not precedents.",
+      "**Don't** build Grafana-style rainbow panels. Charts use Dim Label for \"before\" and Signal Blue for \"after\", and status colours only where they carry status.",
+      "**Don't** add drop shadows to cards or buttons. A glow or ring means trouble (The Glow-Means-Trouble Rule).",
+      "**Don't** use a solid red fill. Alarm Red appears as text, a border, a ring or a tint.",
+      "**Don't** add a second button style. `incident.css` already duplicates `.btn` as `.inc-btn` with hard-coded radii and `ui-monospace`. Converge on the shared `.btn` and `var(--mono)` instead of extending it.",
+      "**Don't** rely on Hairline (about 1.4:1 against the floor) as the only boundary of an interactive control. A field or button must also be identifiable by its fill, label or focus ring, to stay within WCAG 2.2 AA non-text contrast."
+    ]
+  }
+}

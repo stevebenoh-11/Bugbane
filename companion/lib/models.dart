@@ -276,6 +276,7 @@ class ApprovalCard {
     required this.expectedOutcome,
     required this.rollbackPlan,
     required this.securityFlag,
+    this.evidence = const [],
   });
 
   factory ApprovalCard.fromJson(Map<String, dynamic> j) {
@@ -290,6 +291,7 @@ class ApprovalCard {
       expectedOutcome: _strOrNull(j['expected_outcome']),
       rollbackPlan: _strOrNull(j['rollback_plan']),
       securityFlag: j['security_flag'] == true,
+      evidence: asList(j['evidence']).map((e) => CardEvidence.fromJson(asMap(e))).toList(),
     );
   }
 
@@ -302,6 +304,19 @@ class ApprovalCard {
   final String? expectedOutcome;
   final String? rollbackPlan;
   final bool securityFlag;
+  final List<CardEvidence> evidence;
+}
+
+/// One evidence line on an approval card (`card.evidence[]`).
+class CardEvidence {
+  const CardEvidence(this.id, this.summary, this.verified);
+
+  factory CardEvidence.fromJson(Map<String, dynamic> j) =>
+      CardEvidence(_str(j['id']), _str(j['summary']), j['verified'] == true);
+
+  final String id;
+  final String summary;
+  final bool verified;
 }
 
 class Approval {

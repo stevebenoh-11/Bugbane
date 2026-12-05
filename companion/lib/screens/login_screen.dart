@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../widgets.dart';
+import '../logic.dart';
+import '../theme.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.api, required this.onSignedIn});
@@ -40,60 +41,77 @@ class _LoginScreenState extends State<LoginScreen> {
       _password.clear();
       widget.onSignedIn();
     } on ApiError catch (e) {
-      setState(() => _error = e.status == 401 ? 'Wrong username or password.' : e.message);
+      setState(() => _error = e.status == 401 ? 'Wrong username or password.' : loadErrorText(e, status: e.status));
     } catch (e) {
-      setState(() => _error = 'Cannot reach the brain: $e');
+      setState(() => _error = loadErrorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(Space.xxl),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
               child: AutofillGroup(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.shield_outlined, size: 48, color: accentColor),
-                    const SizedBox(height: 8),
-                    Text('Sentinel', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
-                    const Text('Companion', textAlign: TextAlign.center, style: TextStyle(color: mutedColor)),
-                    const SizedBox(height: 24),
+                    Row(children: [
+                      Icon(Icons.shield_outlined, size: 28, color: t.accent),
+                      const SizedBox(width: Space.sm),
+                      Text('Sentinel', style: t.headline.copyWith(fontSize: 24, letterSpacing: -0.4)),
+                    ]),
+                    const SizedBox(height: Space.xs),
+                    Text('On-call companion: incidents, decisions and health.', style: t.small),
+                    const SizedBox(height: Space.xxl + Space.sm),
                     TextField(
                       controller: _user,
-                      decoration: const InputDecoration(labelText: 'Username', border: OutlineInputBorder()),
+                      decoration: const InputDecoration(labelText: 'Username'),
                       autofillHints: const [AutofillHints.username],
                       textInputAction: TextInputAction.next,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: Space.md),
                     TextField(
                       controller: _password,
-                      decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
+                      decoration: const InputDecoration(labelText: 'Password'),
                       obscureText: true,
                       autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) => _submit(),
                     ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(_error!, style: const TextStyle(color: badColor)),
-                    ],
-                    const SizedBox(height: 16),
+                    // The error line keeps its height whether or not there is an error, so the
+                    // form never jumps.
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 40),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: Space.sm),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(_error ?? '', style: t.small.copyWith(color: t.bad)),
+                        ),
+                      ),
+                    ),
                     FilledButton(
                       onPressed: _busy ? null : _submit,
                       child: _busy
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: t.inkOnBlue))
                           : const Text('Sign in'),
                     ),
+                    const SizedBox(height: Space.lg),
+                    Text('Same account as the Sentinel dashboard.', style: t.small, textAlign: TextAlign.center),
                   ],
                 ),
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }

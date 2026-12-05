@@ -6,7 +6,6 @@
     "background_color": "#0B0F17",
     "theme_color": "#0B0F17",
     "description": "Sentinel companion: incidents, approvals and health.",
-    "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
         {

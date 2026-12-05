@@ -12,6 +12,8 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.0
+  # Live updates over the brain's existing /ws socket (D-089); the Dart team's package, BSD-3.
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:
@@ -20,9 +22,26 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  # Roboto bundled from the Flutter SDK (Apache-2.0, assets/fonts/Roboto_LICENSE.txt): without it
-  # Flutter web downloads Roboto from fonts.gstatic.com, which the companion's CSP forbids.
+  # All fonts are bundled: the companion's CSP forbids fonts.gstatic.com (D-086, D-089).
+  # Inter (UI text) and JetBrains Mono (identifiers, catalog calls), both SIL OFL 1.1, from their
+  # official releases (Inter v4.1, JetBrains Mono v2.304); licences next to the files.
+  # Roboto (Apache-2.0, from the Flutter SDK) stays only as the web engine's built-in fallback
+  # face, so the engine never reaches for a CDN; no text is set in it.
   fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500
     - family: Roboto
       fonts:
         - asset: assets/fonts/Roboto-Regular.ttf
