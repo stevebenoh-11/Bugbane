@@ -13,6 +13,9 @@ plan -> policy -> auto | approval | deny -> executor -> VERIFYING -> RESOLVED | 
     approval -> AWAITING_APPROVAL with an approval card; `decide()` executes or escalates; expired
     approvals escalate. deny -> ESCALATED (autonomy `off`: recommendation only, stays DIAGNOSED).
   * Operator deploys (`POST /api/deploy`) and undos use the same policy + ticket path (operator).
+  * Crash-resume (Phase 11, D-076): `start()` runs `resume()`, which continues every incident a
+    previous brain left mid-flight from its persisted state; an action that may already have been
+    sent is re-sent with the same idempotency key, so the executor never runs it twice (D-007).
 
 Everything is audited (hash chain), traced (`agent.trace`) and published on the bus.
 """
@@ -22,11 +25,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from sentinel_brain.api.ids import format_id
+from sentinel_brain.api.prediction import preemptive_reason
 from sentinel_brain.bus import EventBus
 from sentinel_brain.catalog import Catalog
 from sentinel_brain.collectors.store import TelemetryStore
@@ -59,13 +63,15 @@ from sentinel_brain.policy.model import (
 )
 from sentinel_brain.policy.tickets import issue
 from sentinel_brain.verification.criteria import criteria_json, needs_verification
+from sentinel_brain.verification.model import Outcome as VerifyOutcome
 from sentinel_brain.verification.model import (
     PreAction,
     VerificationResult,
+    VerificationRow,
     VerificationStore,
     Verifier,
 )
-from sentinel_brain.verification.verifier import pre_action_json
+from sentinel_brain.verification.verifier import pre_action_from_json, pre_action_json
 
 log = logging.getLogger("sentinel_brain.agents.remediation")
 
@@ -77,6 +83,11 @@ EXECUTOR_HEALTH_EVERY_S: Final = 10.0
 MAX_EVIDENCE_ON_CARD: Final = 5
 MAX_ATTEMPTS: Final = 3  # BUILD_PLAN 8.7: three failed attempts -> ESCALATED
 KB_BOOST_MIN_SUCCESS: Final = 0.5
+# Crash-resume (D-076): before re-sending or verifying, wait (bounded) for the executor to answer
+# healthy and for fresh telemetry of the services involved (the ring buffer starts empty).
+RESUME_WAIT_S: Final = 120.0
+RESUME_POLL_S: Final = 2.0
+RESUME_SENT_STATES: Final = frozenset({"approved", "executing"})  # may still need sending
 # Catalog inverses (auto-undo on `worse`, POST /api/actions/{id}/undo). Restarts, rollbacks, cache
 # flushes and memory raises have no safe automatic inverse.
 INVERSE_ACTIONS: Final[dict[str, str]] = {
@@ -216,9 +227,14 @@ class RemediationAgent:
         progress: dict[int, Mapping[str, Any]] | None = None,
         verify_window_s: float = VERIFY_WINDOW_S,
         max_attempts: int = MAX_ATTEMPTS,
+        resume_on_start: bool = True,
+        resume_wait_s: float = RESUME_WAIT_S,
     ) -> None:
         """Without `verifier` + `verifications` an executed action leaves the incident VERIFYING
-        (Phase 5 behaviour). `progress` is AppState.verification_progress (live windows)."""
+        (Phase 5 behaviour). `progress` is AppState.verification_progress (live windows).
+        `resume_on_start`: `start()` resumes incidents left mid-flight by a previous process."""
+        self._resume_on_start = resume_on_start
+        self._resume_wait_s = resume_wait_s
         self._repo = repo
         self._store = store
         self._engine = engine
@@ -260,6 +276,8 @@ class RemediationAgent:
     async def start(self) -> None:
         self._autonomy = await self._store.get_autonomy()
         self._loop_task = asyncio.create_task(self._housekeeping(), name="remediation-housekeeping")
+        if self._resume_on_start:
+            self._spawn("resume", self.resume())
 
     async def stop(self) -> None:
         tasks = [t for t in (self._loop_task, *self._tasks.values()) if t and not t.done()]
@@ -404,12 +422,13 @@ class RemediationAgent:
         root = str(top.get("root_service") or "")
         category = str(top.get("category") or "unknown")
         security = any(bool(e.get("quarantined")) for e in detail.evidence)
+        now = self._clock()
         if security:
             await self._store.set_security_flag(incident_id, True)
-        now = self._clock()
+            await self._audit_quarantine(incident_id, detail, now)
         await self._reconcile_deployments(now)
         target = rollback_target(await self._store.deployments(), root)
-        cands = candidates(category, root, target)
+        cands = preemptive_reason(candidates(category, root, target), detail.anomalies, root, now)
         match = await self._kb_match(incident_id, detail, root)
         if match is not None:
             cands = _kb_boost(cands, match)
@@ -720,9 +739,13 @@ class RemediationAgent:
         return sim
 
     # ---------- execution ----------
-    async def _execute(self, incident_id: int, action_pk: int) -> None:
+    async def _execute(self, incident_id: int, action_pk: int, *, resume: bool = False) -> None:
+        """Send the action's ticket and continue to verification. `resume` (crash-resume) also
+        accepts an action left `executing`: it is re-sent with the same idempotency key, so the
+        executor returns the first run's outcome instead of running it again (D-007)."""
         action = await self._store.get_action(action_pk)
-        if action is None or action.state not in ("approved", "pending"):
+        runnable = ("approved", "pending", "executing") if resume else ("approved", "pending")
+        if action is None or action.state not in runnable:
             return
         detail = await self._repo.incident_detail(incident_id)
         root = _root_of(detail)
@@ -740,6 +763,20 @@ class RemediationAgent:
                 ref=act,
             )
             return
+        await self._executed(incident_id, action, root, pre, attempts)
+
+    async def _executed(
+        self,
+        incident_id: int,
+        action: ActionRow,
+        root: str,
+        pre: PreAction | None,
+        attempts: int,
+        note: str = "",
+    ) -> None:
+        """After a succeeded action: deployment ledger, then ESCALATED (notify) or VERIFYING."""
+        what = _describe(action.action_id, action.params)
+        act = format_id("ACT", action.id)
         if action.action_id == "rollback_deployment":
             svc, ver = _service_of(action.params), action.params.get("target_version")
             if svc and isinstance(ver, str):
@@ -756,7 +793,7 @@ class RemediationAgent:
         await self._transition(
             incident_id,
             "VERIFYING",
-            f"{what} succeeded ({act}); verifying recovery",
+            f"{what} succeeded ({act}{note}); verifying recovery",
             kind="executed",
             ref=act,
         )
@@ -778,14 +815,23 @@ class RemediationAgent:
 
     # ---------- verification (BUILD_PLAN 8.7) ----------
     async def _verify(
-        self, incident_id: int, action: ActionRow, root: str, pre: PreAction, attempts: int
+        self,
+        incident_id: int,
+        action: ActionRow,
+        root: str,
+        pre: PreAction,
+        attempts: int,
+        pending: VerificationRow | None = None,
     ) -> None:
+        """Run the Verifier and act on its outcome. `pending`: a verification left unfinished by a
+        previous brain process (crash-resume): it is completed instead of starting a new one."""
         verifier, store = self._verifier, self._verifications
         if verifier is None or store is None:
             return
         criteria = verifier.criteria_for(action.action_id, action.params, root, pre)
         now = self._clock()
-        row = await store.start_verification(
+        resumed = pending is not None
+        row = pending or await store.start_verification(
             action.id,
             int(self._verify_window_s),
             criteria_json(criteria),
@@ -798,7 +844,8 @@ class RemediationAgent:
             incident_id,
             now,
             "verifying",
-            f"{ver}: watching {len(criteria)} criteria for {self._verify_window_s:.0f} s after "
+            f"{ver}: {'resumed after a brain restart, ' if resumed else ''}watching "
+            f"{len(criteria)} criteria for {self._verify_window_s:.0f} s after "
             f"{what}: " + "; ".join(c.label for c in criteria)[:400],
             ver,
         )
@@ -1128,6 +1175,386 @@ class RemediationAgent:
             )
         return result
 
+    # ---------- crash-resume (Phase 11, D-076) ----------
+    async def resume(self) -> dict[int, str]:
+        """Continue what a previous brain process left mid-flight, from the persisted state.
+
+        Per active incident (OPEN, and INVESTIGATING before any plan, are re-investigated by the
+        Monitor, which owns that hook):
+          INVESTIGATING after a failed verification -> undo when `worse` (if not done) + next plan
+          DIAGNOSED: no plan -> plan; action `approved` -> REMEDIATING + execute; the latest
+            plan's action already executed -> next plan; an approval was created ->
+            AWAITING_APPROVAL; otherwise nothing (INCONCLUSIVE, autonomy-off recommendation)
+          AWAITING_APPROVAL: pending -> nothing (its persisted `expires_at` still applies; the
+            housekeeping tick expires it); approved -> REMEDIATING + execute; rejected / expired ->
+            ESCALATED
+          REMEDIATING: action `approved`/`executing` -> (re-)sent with the SAME idempotency key
+            (the executor returns the first run's outcome instead of running it again, D-007);
+            `succeeded` -> VERIFYING + verification; `failed` -> FAILED
+          VERIFYING: the unfinished verification row is completed (pre-action values from the
+            row; the baseline is not stored, so targets fall back to the SLO), else a new one runs
+        Undo actions left `approved`/`executing` are re-sent first (same key). Outside active
+        incidents: operator deploys and undos are re-sent (same key); a planner fix for an
+        incident that is already closed is never sent (marked failed). Returns incident id ->
+        what was scheduled (also audited as `brain.resumed`); the work runs in background tasks
+        (`wait_idle()`)."""
+        report: dict[int, str] = {}
+        active: set[int] = set()
+        for incident in await self._repo.active_incidents():
+            active.add(incident.id)
+            try:
+                what = await self._resume_incident(incident.id, incident.state)
+            except Exception as exc:  # one broken incident must not block the others
+                log.exception("INC-%04d: resume after restart failed", incident.id)
+                what = f"resume failed: {type(exc).__name__}"
+            if what:
+                report[incident.id] = what
+        orphans = await self._resume_orphans(active)
+        if report or orphans:
+            await self._audit.append(
+                "system",
+                "brain.resumed",
+                {
+                    "incidents": {format_id("INC", k): v for k, v in sorted(report.items())},
+                    "actions": orphans,
+                },
+                self._clock(),
+            )
+        for incident_id, what in sorted(report.items()):
+            log.info("INC-%04d resumed after a brain restart: %s", incident_id, what)
+        for line in orphans:
+            log.info("resumed after a brain restart: %s", line)
+        return report
+
+    async def _resume_incident(self, incident_id: int, state: str) -> str | None:
+        if state == "OPEN":
+            return None
+        plans, actions, approvals = await self._repo.remediation_rows(incident_id)
+        main = [a for a in actions if a.undo_of is None]
+        last = main[-1] if main else None
+        approval = (
+            next((a for a in reversed(approvals) if a.action_pk == last.id), None)
+            if last is not None
+            else None
+        )
+        undos = [a for a in actions if a.undo_of is not None and a.state in RESUME_SENT_STATES]
+        what, work = await self._resume_step(
+            incident_id, state, bool(plans) and last is not None, last, approval, actions, plans
+        )
+        if undos:
+            sent = ", ".join(format_id("ACT", u.id) for u in undos)
+            what = f"re-send undo {sent} (same idempotency key)" + (f"; {what}" if what else "")
+        if work is None and not undos:
+            return what
+        self._spawn(
+            f"resume-{incident_id}", self._resume_run(incident_id, state, what or "", undos, work)
+        )
+        return what
+
+    async def _resume_step(
+        self,
+        incident_id: int,
+        state: str,
+        planned: bool,
+        last: ActionRow | None,
+        approval: ApprovalRow | None,
+        actions: Sequence[ActionRow],
+        plans: Sequence[Any],
+    ) -> tuple[str | None, Coroutine[Any, Any, None] | None]:
+        """(what, the coroutine that does it) for one incident; (None, None) = nothing to do."""
+        if state == "INVESTIGATING":
+            if planned and last is not None and last.state in ("succeeded", "undone"):
+                return f"next plan after {_ref(last)}", self._resume_replan(
+                    incident_id, last, actions
+                )
+            return None, None  # re-investigated by the Monitor
+        if state == "VERIFYING":
+            if last is not None and last.state == "succeeded":
+                return f"verify {_ref(last)}", self._resume_verification(incident_id, last)
+            return None, None
+        if state == "DIAGNOSED":
+            if not plans:
+                detail = await self._repo.incident_detail(incident_id)
+                if detail.rca_status != "CONCLUSIVE":
+                    return None, None
+                return "plan", self.plan(incident_id)
+            if last is None or last.plan_id != plans[-1].id:
+                return None, None
+            if last.state in ("succeeded", "undone"):
+                return f"next plan after {_ref(last)}", self._resume_replan(
+                    incident_id, last, actions
+                )
+            if last.state == "approved":
+                return f"execute {_ref(last)}", self._resume_execute(
+                    incident_id, last, "REMEDIATING", "planned"
+                )
+            if last.state == "pending" and approval is None:
+                return "escalate: approval request interrupted", self._resume_escalate(
+                    incident_id, last, "the approval request was interrupted by a brain restart"
+                )
+            if last.state == "pending" and approval is not None and approval.status == "pending":
+                apr = format_id("APR", approval.id)
+                return f"{apr} awaiting approval", self._resume_request(incident_id, approval)
+            if last.state == "pending":  # decided before the restart: as AWAITING_APPROVAL
+                state = "AWAITING_APPROVAL"
+            else:
+                return None, None  # recommendation only (autonomy off) or denied
+        if state == "AWAITING_APPROVAL":
+            if last is None or approval is None:
+                return "escalate: no approval request", self._resume_escalate(
+                    incident_id, last, "no approval request found after a brain restart"
+                )
+            apr = format_id("APR", approval.id)
+            if approval.status == "pending":
+                until = approval.expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+                return f"{apr} pending until {until}", None
+            if approval.status == "approved":
+                return f"execute {_ref(last)} ({apr} approved)", self._resume_execute(
+                    incident_id, last, "REMEDIATING", "approved"
+                )
+            if approval.status == "rejected":
+                return f"escalate: {apr} rejected", self._resume_escalate(
+                    incident_id, last, f"{apr} was rejected", kind="rejected"
+                )
+            return f"escalate: {apr} expired", self._expired(approval, self._clock())
+        if state == "REMEDIATING":
+            if last is not None and (
+                last.state in RESUME_SENT_STATES
+                or (
+                    last.state == "pending"
+                    and approval is not None
+                    and approval.status == "approved"
+                )
+            ):
+                return f"re-send {_ref(last)} (same idempotency key)", self._resume_execute(
+                    incident_id, last, None, None
+                )
+            if last is not None and last.state == "succeeded":
+                return f"verify {_ref(last)}", self._resume_executed(incident_id, last)
+            if last is not None and last.state == "failed":
+                return f"FAILED: {_ref(last)} failed", self._resume_failed(incident_id, last)
+            return "escalate: no action to resume", self._resume_escalate(
+                incident_id, last, "no action to resume after a brain restart"
+            )
+        return None, None
+
+    async def _resume_run(
+        self,
+        incident_id: int,
+        state: str,
+        what: str,
+        undos: Sequence[ActionRow],
+        work: Coroutine[Any, Any, None] | None,
+    ) -> None:
+        try:
+            await self._trace.emit(
+                incident_id,
+                TraceStep(
+                    agent="planner",
+                    step="resume",
+                    input_summary=f"brain restarted; incident was {state}",
+                    output_summary=what[:500] or "re-send interrupted actions",
+                ),
+            )
+            for undo in undos:
+                original = await self._store.get_action(undo.undo_of) if undo.undo_of else None
+                if original is None:
+                    continue
+                await self._await_ready([_service_of(undo.params) or ""])
+                await self._run_undo(incident_id, original, undo)
+        except Exception:
+            log.exception("INC-%04d: resuming undo actions failed", incident_id)
+        if work is not None:
+            await work
+
+    async def _resume_execute(
+        self, incident_id: int, action: ActionRow, to_state: str | None, kind: str | None
+    ) -> None:
+        """Execute (or re-send, same idempotency key) an action the previous process decided."""
+        if action.state == "pending":
+            action = await self._store.update_action(action.id, state="approved")
+        detail = await self._repo.incident_detail(incident_id)
+        await self._await_ready([_service_of(action.params) or "", _root_of(detail)])
+        if to_state is not None:
+            await self._transition(
+                incident_id,
+                to_state,
+                f"{_ref(action)}: resumed after a brain restart",
+                kind=kind,
+                ref=format_id("ACT", action.id),
+            )
+        await self._execute(incident_id, action.id, resume=True)
+
+    async def _resume_executed(self, incident_id: int, action: ActionRow) -> None:
+        """The action succeeded but the process died before VERIFYING: count the attempt once,
+        then verify (pre-action values are captured now: the action already ran)."""
+        _, actions, _ = await self._repo.remediation_rows(incident_id)
+        executed = sum(
+            1 for a in actions if a.undo_of is None and a.state in ("succeeded", "failed", "undone")
+        )
+        attempts = await self._store.incident_attempts(incident_id)
+        if attempts < executed:
+            attempts = await self._store.bump_attempts(incident_id)
+        detail = await self._repo.incident_detail(incident_id)
+        root = _root_of(detail)
+        await self._await_ready([_service_of(action.params) or "", root])
+        pre = self._capture(action, root, detail)
+        await self._executed(
+            incident_id, action, root, pre, attempts, note=", before the brain restart"
+        )
+
+    async def _resume_failed(self, incident_id: int, action: ActionRow) -> None:
+        error = (action.result or {}).get("error") or "executor error"
+        await self._transition(
+            incident_id,
+            "FAILED",
+            f"{_ref(action)} failed before the brain restart ({error}); escalated to on-call",
+            ref=format_id("ACT", action.id),
+        )
+
+    async def _resume_escalate(
+        self, incident_id: int, action: ActionRow | None, reason: str, kind: str = "escalated"
+    ) -> None:
+        if action is not None and action.state in ("pending", "approved"):
+            await self._store.update_action(action.id, state="denied", finished_at=self._clock())
+        await self._transition(
+            incident_id, "ESCALATED", f"{reason}: no action taken; escalated to on-call", kind=kind
+        )
+
+    async def _resume_request(self, incident_id: int, approval: ApprovalRow) -> None:
+        apr = format_id("APR", approval.id)
+        await self._transition(
+            incident_id,
+            "AWAITING_APPROVAL",
+            f"{apr} was requested before a brain restart; waiting for a decision",
+            kind="approval_requested",
+            ref=apr,
+        )
+        self._bus.publish("approval.requested", self._approval_json(approval))
+
+    async def _resume_verification(self, incident_id: int, action: ActionRow) -> None:
+        verifier, store = self._verifier, self._verifications
+        if verifier is None or store is None or not needs_verification(action.action_id):
+            return
+        rows = [r for r in await store.list_verifications(incident_id) if r.action_pk == action.id]
+        pending = next((r for r in reversed(rows) if r.outcome is None), None)
+        detail = await self._repo.incident_detail(incident_id)
+        root = _root_of(detail)
+        await self._await_ready([_service_of(action.params) or "", root])
+        pre = (
+            pre_action_from_json(pending.pre_action, pending.started_at)
+            if pending is not None
+            else self._capture(action, root, detail)
+        )
+        if pre is None:
+            return
+        attempts = max(1, await self._store.incident_attempts(incident_id))
+        await self._verify(incident_id, action, root, pre, attempts, pending=pending)
+
+    async def _resume_replan(
+        self, incident_id: int, last: ActionRow, actions: Sequence[ActionRow]
+    ) -> None:
+        """The verification of `last` did not succeed and the process died before the next plan:
+        undo it when it made things worse (and no undo exists yet), then plan the next one."""
+        outcome: VerifyOutcome = "failed"
+        ver = "the verification"
+        if self._verifications is not None:
+            done = [
+                r
+                for r in await self._verifications.list_verifications(incident_id)
+                if r.action_pk == last.id and r.outcome is not None
+            ]
+            if done:
+                outcome = cast(VerifyOutcome, done[-1].outcome)
+                ver = format_id("VER", done[-1].id)
+        undone = any(a.undo_of == last.id for a in actions)
+        if outcome == "worse" and last.action_id in INVERSE_ACTIONS and not undone:
+            try:
+                undo = await self._undo(last, f"{ver}: verification outcome worse", "planner")
+                await self._run_undo(incident_id, last, undo)
+            except (PolicyDenied, UndoConflict, LookupError) as exc:
+                log.warning("INC-%04d: undo of %s not possible: %s", incident_id, _ref(last), exc)
+        now = self._clock()
+        result = VerificationResult(
+            outcome=outcome,
+            criteria=(),
+            samples={},
+            started_at=now,
+            finished_at=now,
+            reason=f"{ver} finished before a brain restart",
+        )
+        current = await self._store.get_action(last.id) or last
+        attempts = max(1, await self._store.incident_attempts(incident_id))
+        await self._next_plan(incident_id, current, result, attempts)
+
+    async def _resume_orphans(self, active: set[int]) -> list[str]:
+        """Actions left `approved`/`executing` outside an active incident."""
+        out: list[str] = []
+        for state in sorted(RESUME_SENT_STATES):
+            rows, _ = await self._store.list_actions(state=state, limit=500)
+            for a in rows:
+                if a.incident_id is not None and a.incident_id in active:
+                    continue  # resumed with its incident
+                if a.incident_id is None or a.undo_of is not None:
+                    self._spawn(f"resume-act-{a.id}", self._resume_operator(a))
+                    out.append(f"{_ref(a)}: re-send (same idempotency key)")
+                    continue
+                # A planner fix for an incident that is already closed: never send it now.
+                await self._store.update_action(
+                    a.id,
+                    state="failed",
+                    finished_at=self._clock(),
+                    result={
+                        "error": f"not sent: the brain restarted while it was {a.state} and "
+                        "the incident is closed",
+                    },
+                )
+                out.append(f"{_ref(a)}: marked failed (incident closed)")
+        return out
+
+    async def _resume_operator(self, action: ActionRow) -> None:
+        """Re-send an operator deploy or undo (same idempotency key: at most one execution)."""
+        await self._await_ready([_service_of(action.params) or ""])
+        if action.undo_of is not None:
+            original = await self._store.get_action(action.undo_of)
+            if original is not None:
+                await self._run_undo(action.incident_id, original, action)
+                return
+        result = await self._run_ticket(action.incident_id, action)
+        if action.action_id != "deploy" or result.status == "failed":
+            return
+        svc, ver = _service_of(action.params), action.params.get("version")
+        raw_ts = action.params.get("deployed_at")
+        if svc and isinstance(ver, str):
+            await self._record_version(
+                svc,
+                ver,
+                known_good=False,
+                ts=_parse_ts(raw_ts) if isinstance(raw_ts, str) else None,
+            )
+
+    async def _await_ready(self, services: Sequence[str]) -> None:
+        """Wait (bounded by `resume_wait_s`) until the executor answers healthy and every named
+        service has telemetry again; proceed anyway afterwards (a failure is then recorded)."""
+        names = [s for s in services if s]
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._resume_wait_s
+        while True:
+            executor_ok = True
+            if self._executor is not None:
+                self._executor_status = await self._executor.health()
+                executor_ok = self._executor_status == "ok"
+            seen = all(self._telemetry.latest(s) is not None for s in names)
+            if executor_ok and seen:
+                return
+            if loop.time() >= deadline:
+                log.warning(
+                    "resume: proceeding without %s",
+                    "a healthy executor" if not executor_ok else f"telemetry for {names}",
+                )
+                return
+            await asyncio.sleep(RESUME_POLL_S)
+
     # ---------- context, deployments ----------
     async def _context(
         self, incident_id: int | None, confidence: float | None, security: bool
@@ -1259,6 +1686,37 @@ class RemediationAgent:
         )
 
     # ---------- helpers ----------
+    async def _audit_quarantine(
+        self, incident_id: int, detail: IncidentDetail, now: datetime
+    ) -> None:
+        """Phase 8 (D-062): the tamper-evident trail of the injection block. Quarantined evidence
+        (withheld from the LLM) forces approval for every action of the incident; the Security
+        API lists the evidence rows themselves, so this entry is not shown there twice."""
+        bad = [e for e in detail.evidence if e.get("quarantined")]
+        rules: list[str] = []
+        for e in bad:
+            payload = e.get("payload")
+            found = payload.get("quarantine_reasons") if isinstance(payload, Mapping) else None
+            for r in found if isinstance(found, list) else []:
+                if isinstance(r, str) and r not in rules:
+                    rules.append(r)
+        await self._audit.append(
+            "policy",
+            "security.event",
+            {
+                "kind": "quarantine",
+                "incident_id": format_id("INC", incident_id),
+                "evidence_ids": [str(e.get("id")) for e in bad],
+                "sources": sorted({str(e.get("source")) for e in bad}),
+                "matched_rules": rules,
+                "summary": (
+                    f"{len(bad)} quarantined telemetry item(s) withheld from the LLM; every "
+                    "action on this incident needs a human approval"
+                ),
+            },
+            now,
+        )
+
     async def _audit_decision(
         self,
         actor: str,
@@ -1325,6 +1783,10 @@ def _parse_ts(value: str | datetime | None) -> datetime | None:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+def _ref(action: ActionRow) -> str:
+    return f"{format_id('ACT', action.id)} {_describe(action.action_id, action.params)}"
 
 
 def _root_of(detail: IncidentDetail) -> str:

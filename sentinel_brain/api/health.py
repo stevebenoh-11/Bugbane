@@ -74,7 +74,8 @@ async def autonomy_mode(state: AppState) -> AutonomyMode:
 
 
 def llm_component(state: AppState) -> ComponentStatus:
-    """`ok` | `degraded` (circuit open / budget spent) | `disabled` (`LLM_PROVIDER=none`);
+    """`ok` | `degraded` (circuit open / budget spent) | `disabled` (`LLM_PROVIDER=none`) |
+    `down` (simulated outage: `LLM_PROVIDER=broken` or PUT /api/settings/llm `broken`);
     `unknown` before the gateway is wired or when it cannot report."""
     if state.llm_status is None:
         return "unknown"

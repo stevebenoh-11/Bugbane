@@ -1,4 +1,88 @@
-# Cloud VM overrides, used as: docker compose -f docker-compose.yml -f docker-compose.cloud.yml up -d
-# Phase 11 fills this in: Caddy (automatic HTTPS on <domain> or <ip>.sslip.io) in front of the
-# dashboard and brain, brain port no longer published, CHAOS_ENABLED restricted to admins.
-services: {}
+# Cloud VM overrides (Phase 11, D-077). Used together with the base file:
+#   docker compose -f docker-compose.yml -f docker-compose.cloud.yml up -d --build --wait
+# scripts/deploy_cloud.sh writes COMPOSE_FILE=docker-compose.yml:docker-compose.cloud.yml into the
+# VM's .env, so plain `docker compose ...` and every make target use both files there.
+#
+#   internet -> :80/:443 caddy (automatic HTTPS for SENTINEL_DOMAIN, e.g. <public-ip>.sslip.io)
+#            -> dashboard:8080 (nginx: SPA, /api and /ws proxied to the brain) -> sentinel-brain
+#
+# Nothing else is published: brain, executor, Prometheus, both databases and the ShopLite gateway
+# are reachable only on the internal networks (`!reset []` drops the base file's loopback ports).
+# Chaos Lab: CHAOS_ENABLED in .env (true for the demo; SENTINEL_ENV=cloud follows it, and the
+# endpoints still need a login with the required role).
+name: sentinel
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    container_name: sentinel-caddy
+    environment:
+      SENTINEL_DOMAIN: ${SENTINEL_DOMAIN:?set SENTINEL_DOMAIN in .env (a domain or <public-ip>.sslip.io)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificates + ACME account (external volume, survives make reset)
+      - caddy-config:/config
+    networks: [edgenet]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      dashboard:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  sentinel-brain:
+    # A real init as PID 1: uvicorn can crash (SIGKILL) and the restart policy brings the container
+    # back - `docker kill` would cancel the policy instead (D-078).
+    init: true
+    environment:
+      SENTINEL_ENV: cloud
+    ports: !reset []
+
+  dashboard:
+    ports: !reset []
+    networks: [sentinelnet, edgenet]
+
+  prometheus:
+    ports: !reset []
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  docker-socket-proxy:
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  gateway:
+    ports: !reset []
+
+networks:
+  edgenet:
+    name: edgenet
+
+volumes:
+  # External, so `make reset` (compose down --volumes) keeps the certificates: Let's Encrypt allows
+  # only 5 duplicate certificates a week. deploy_cloud.sh creates it.
+  caddy-data:
+    name: sentinel-caddy-data
+    external: true
+  caddy-config:

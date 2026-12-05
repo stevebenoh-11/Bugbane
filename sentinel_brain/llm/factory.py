@@ -3,7 +3,8 @@
 LLM_PROVIDER: none -> no provider (status `disabled`); anthropic -> AnthropicProvider (no
 ANTHROPIC_API_KEY -> warning, treated as `none`); ollama -> OllamaProvider (unlisted local models
 cost 0); mock -> MockProvider (fixtures in `sentinel_brain/llm/fixtures` or LLM_FIXTURES_DIR);
-broken -> BrokenProvider (every call fails: circuit-breaker / degraded-mode demo).
+broken -> BrokenProvider (every call fails: circuit-breaker / degraded-mode demo; status `down`).
+The provider can be swapped at runtime with `LLMClient.use` (PUT /api/settings/llm, Phase 11).
 """
 
 from __future__ import annotations
@@ -132,6 +133,8 @@ def build_gateway(settings: BrainSettings, recorder: Recorder | None = None) -> 
         disabled_reason="disabled",
         rca_timeout_s=cfg.rca_timeout_s,
         tool_turn_timeout_s=cfg.tool_turn_timeout_s,
+        configured=settings.llm_provider,
+        outage=settings.llm_provider == "broken",
     )
     log.info(
         "LLM gateway: provider=%s rca_model=%s fast_model=%s status=%s",

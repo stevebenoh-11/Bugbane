@@ -5,6 +5,7 @@ import type { Approval, AutonomyMode, AutonomySetting, Health } from '../api/typ
 import { useAuth } from '../auth/auth'
 import { fmtPct } from '../lib/format'
 import { useLiveQuery, useLiveStatus, type LiveStatus } from '../live/live'
+import { LlmToggle } from './LlmToggle'
 
 const HEALTH_REFRESH_MS = 15000
 
@@ -139,7 +140,7 @@ function StatusBanners({ health, error }: { health: Health | undefined; error: A
   }
   if (!health) return null
   const llm = health.components.llm
-  const degraded = health.degraded_mode === true || llm === 'disabled' || llm === 'degraded'
+  const degraded = health.degraded_mode === true || llm === 'disabled' || llm === 'degraded' || llm === 'down'
   const learning = health.baseline?.state === 'learning'
   return (
     <>
@@ -155,7 +156,9 @@ function StatusBanners({ health, error }: { health: Health | undefined; error: A
           <span>
             {llm === 'disabled'
               ? 'LLM disabled: root-cause analysis runs on the deterministic fallback.'
-              : llm === 'degraded'
+              : llm === 'down'
+                ? 'LLM outage: root-cause analysis runs on the deterministic fallback.'
+                : llm === 'degraded'
                 ? 'LLM unavailable or daily budget spent: root-cause analysis runs on the deterministic fallback.'
                 : 'Root-cause analysis is running on the deterministic fallback.'}{' '}
             Detection, policy, remediation and verification work as normal.
@@ -211,6 +214,7 @@ export function Layout() {
         <LiveIndicator />
         <ComponentDots health={health.data} />
         <span className="topbar-spacer" />
+        <LlmToggle onChanged={health.reload} />
         <AutonomyToggle />
         <span className="topbar-group">
           {user && (

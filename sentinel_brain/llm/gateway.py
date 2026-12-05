@@ -14,7 +14,8 @@ from typing import Any, Literal, Protocol
 
 from sentinel_brain.llm.provider import LLMUsage, Message, ModelTier, ToolSpec, ToolTurn
 
-GatewayStatus = Literal["ok", "disabled", "degraded"]
+# `down`: simulated provider outage (LLM_PROVIDER=broken or PUT /api/settings/llm, Phase 11).
+GatewayStatus = Literal["ok", "disabled", "degraded", "down"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,12 +37,13 @@ class LLMCallRecord:
 class LLMGateway(Protocol):
     @property
     def status(self) -> GatewayStatus:
-        """`disabled` (provider none), `degraded` (circuit open or budget spent), else `ok`."""
+        """`disabled` (provider none), `down` (simulated outage), `degraded` (circuit open or
+        budget spent), else `ok`."""
         ...
 
     @property
     def degraded_reason(self) -> str | None:
-        """disabled | circuit_open | budget_exceeded | None."""
+        """disabled | simulated_outage | circuit_open | budget_exceeded | None."""
         ...
 
     def model_for(self, tier: ModelTier) -> str: ...

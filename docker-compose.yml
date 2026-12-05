@@ -65,6 +65,7 @@ services:
     build: ./sentinel_brain
     image: sentinel-brain:dev
     container_name: sentinel-brain
+    init: true  # uvicorn is not PID 1, so a crash (SIGKILL) is restarted by the policy (D-078)
     environment:
       SENTINEL_ENV: ${SENTINEL_ENV}
       LOG_LEVEL: ${LOG_LEVEL}
@@ -85,8 +86,10 @@ services:
       LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD}
       CHAOS_ENABLED: ${CHAOS_ENABLED}
       CHAOS_TOKEN: ${CHAOS_TOKEN}
+      EVAL_RESULTS_PATH: /app/eval/results
     volumes:
       - ./config:/app/config:ro
+      - ./eval/results:/app/eval/results:ro  # written by `make eval` on the host (D-073)
     ports:
       - "127.0.0.1:8000:8000"
     # shopnet: the Chaos Lab (POST /api/chaos/*) calls the shop services' /chaos endpoints and
@@ -151,6 +154,12 @@ services:
       - "2375"
     networks: [sentinelnet]
     logging: *logging
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     restart: unless-stopped
 
   prometheus:
@@ -168,6 +177,12 @@ services:
     logging: *logging
     depends_on:
       - docker-socket-proxy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
 
   # ------------------------------------------------------------------ ShopLite (monitored)

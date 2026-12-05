@@ -95,6 +95,29 @@ def pre_action_json(pre: PreAction) -> dict[str, Any]:
     return out
 
 
+def pre_action_from_json(raw: Mapping[str, Any], fallback_ts: datetime) -> PreAction:
+    """Inverse of `pre_action_json` (crash-resume of a pending verification, Phase 11). The
+    baseline is not stored, so criteria rebuilt from the result fall back to the SLO targets."""
+    ts = fallback_ts
+    raw_ts = raw.get("ts")
+    if isinstance(raw_ts, str):
+        try:
+            ts = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+        except ValueError:
+            ts = fallback_ts
+    services: dict[str, dict[str, float | None]] = {}
+    health: dict[str, str] = {}
+    for key, value in raw.items():
+        svc, sep, signal = key.rpartition(".")
+        if not sep or not svc:
+            continue
+        if signal == "health":
+            health[svc] = str(value)
+        elif isinstance(value, int | float) and not isinstance(value, bool):
+            services.setdefault(svc, {})[signal] = float(value)
+    return PreAction(ts=ts, services=services, health=health, baseline={})
+
+
 def _compare(observed: float | str | None, op: str, target: float | str) -> bool:
     if observed is None:
         return False

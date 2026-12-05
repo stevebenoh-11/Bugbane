@@ -77,8 +77,28 @@ class MonitorAgent:
         if closed:
             log.info("closed %d anomalies left open by a previous run", closed)
         await self._refresh_views()
+        await self._resume_investigations()
         sub = self._bus.subscribe("telemetry.tick", maxsize=2)
         self._task = asyncio.create_task(self._run(sub), name="monitor-agent")
+
+    async def _resume_investigations(self) -> None:
+        """Crash-resume (Phase 11, D-076): an incident a previous brain left OPEN, or
+        INVESTIGATING before any plan, goes through `on_incident_created` again (investigation is
+        idempotent per incident). INVESTIGATING with a plan is a failed verification: the
+        Remediation agent re-plans it."""
+        if self._on_created is None:
+            return
+        for incident in await self._repo.active_incidents():
+            if incident.state not in ("OPEN", "INVESTIGATING"):
+                continue
+            plans, _, _ = await self._repo.remediation_rows(incident.id)
+            if plans:
+                continue
+            log.info("INC-%04d %s: investigation resumed (restart)", incident.id, incident.state)
+            try:
+                self._on_created(incident.id)
+            except Exception:
+                log.exception("on_incident_created hook failed for INC-%04d", incident.id)
 
     async def stop(self) -> None:
         if self._task is not None:

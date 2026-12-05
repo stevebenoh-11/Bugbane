@@ -222,6 +222,15 @@ export interface AutonomySetting {
   updated_at: string | null
 }
 
+// GET/PUT /api/settings/llm (Phase 11): runtime LLM provider toggle.
+export type LlmChoice = 'default' | 'none' | 'broken'
+export interface LlmSetting {
+  provider: string // active: anthropic | ollama | mock | broken | none
+  configured: string // LLM_PROVIDER
+  status: 'ok' | 'disabled' | 'degraded' | 'down'
+  degraded_reason?: string | null
+}
+
 export interface Deployment {
   id: string
   service: string
@@ -344,4 +353,7 @@ export interface EvalReport {
   modes: string[]
   scenarios: EvalScenarioResult[]
   summary: Partial<Record<string, EvalSummary>>
+  // Phase 10 harness extras: `completed` | `aborted` | ...; caveats such as an AI mode run degraded.
+  status?: string
+  notes?: string[]
 }
