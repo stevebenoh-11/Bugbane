@@ -120,7 +120,9 @@ Response `200` (also `200` when degraded; the body says so):
   `LLM_PROVIDER=none` and `degraded` when the circuit breaker is open or the daily budget is spent.
 - `degraded_mode` is `true` whenever RCA runs on the deterministic fallback → dashboard banner.
 - `baseline.state`: `learning` | `ready`; `progress` 0..1 during warm-up.
-- Phase 0 returns only `status`, `version` and `components.brain`.
+- Phase 0 returns only `status`, `version` and `components.brain`. Phase 2 adds `db`, `prometheus`,
+  `collectors` and `baseline`; `executor`, `llm`, `autonomy_mode` and `degraded_mode` arrive with their
+  phases (4, 5). A component that has not reported yet is `unknown` and does not degrade `status`.
 
 ---
 

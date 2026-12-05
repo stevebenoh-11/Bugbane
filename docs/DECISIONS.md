@@ -192,3 +192,44 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   `scope["route"]` after dispatch (bounded label cardinality).
 - **Reason:** healthchecks must stay honest (a "latency" fault should not fail the Docker healthcheck),
   and route labels must be templates, not raw paths.
+
+## D-031 Read endpoints are unauthenticated until Phase 5 (Phase 2)
+- **Problem:** API.md says `/api/services`, `/api/graph` and `/ws` need the `viewer` role, but login
+  arrives in Phase 5 (D-010).
+- **Choice:** Phase 2 serves them without auth; the brain is published on `127.0.0.1` only (D-019).
+  Phase 5 adds the JWT dependency to every router and `?token=` validation to `/ws`.
+- **Reason:** no throwaway auth code; nothing is exposed beyond localhost in the meantime.
+
+## D-032 Docker API through async httpx, not the docker SDK (Phase 2)
+- **Problem:** the `docker` SDK is synchronous; collectors stream events and logs for ~8 containers
+  concurrently on the brain's event loop.
+- **Choice:** talk to the read-only socket proxy with `httpx.AsyncClient` (GET only, asserted in tests):
+  list/inspect, one-shot stats, streamed `/events`, streamed multiplexed `/logs`.
+- **Reason:** no thread pool, no blocking calls, and the GET-only property is easy to prove.
+
+## D-033 Observe every `sentinel.service` container, act only on `sentinel.managed` (Phase 2)
+- **Choice:** collectors watch every container labelled `sentinel.service` (the four app services plus
+  `shop-db` and `redis`), so database/cache health appears on the graph. Prometheus scrapes and the
+  executor touches only `sentinel.managed=true` containers.
+- **Reason:** visibility without widening the blast radius.
+
+## D-034 Telemetry model (Phase 2)
+- **Choice:** every 5 s the collectors take one Prometheus poll (rps, p95, error rate, DB pool, call
+  edges) and one Docker poll (CPU, memory, health, restarts) and merge them into one `ServiceSnapshot`
+  per service in an in-memory ring buffer (30 min). Replicas roll up as mean CPU, worst memory, worst
+  health, summed restarts. CPU % is percent of one core. Polls older than 3 samples count as missing.
+  A failing collector degrades only its own signals. Rate window 20 s.
+- **Reason:** detection (Phase 3) needs aligned 5 s samples; the dashboard needs the same numbers.
+
+## D-035 Drain3 kept; D-014's fallback not needed (Phase 2)
+- **Choice:** drain3 0.9.11 works on Python 3.12. It pins old `cachetools` 4.2.1 and `jsonpickle` 1.5.1,
+  used only by drain3. Configured in code (no `drain3.ini`), one miner per service, with masking for
+  numbers, durations, IPs, UUIDs and hex ids.
+- **Reason:** proven template mining; the in-house fallback stays an option if it causes trouble.
+
+## D-036 Catalog and schema details (Phase 2)
+- **Choice:** `services.yaml` entries gain `kind` (service|database|cache) and `user_facing`; the
+  `services` table mirrors them and is upserted at startup (never deleted). All tables use integer
+  primary keys; the API formats prefixed ids (`INC-0001`). Portable column types, so the same Alembic
+  migration runs on PostgreSQL (prod) and SQLite (tests). Migrations run at brain startup.
+- **Reason:** one source of truth for the graph and prioritization; fast DB tests without Docker.

@@ -47,6 +47,8 @@ addopts = "-q"
 filterwarnings = [
     # Emitted by FastAPI's own optional telemetry import, not by Sentinel code.
     "ignore::DeprecationWarning:fastapi.telemetry.*",
+    # starlette.testclient suggests `httpx2`; upstream deprecation, not ours.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
 ]
 markers = [
     "unit: fast, no external services",

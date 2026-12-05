@@ -10,7 +10,7 @@ DASH := dashboard
 PYPINS := --python-version 3.12
 
 .PHONY: help install lock check-node images up down reset logs ps test test-py test-ui lint lint-py \
-	    lint-ui fmt chaos verify-chaos demo eval deploy
+	    lint-ui fmt chaos verify-chaos verify-telemetry demo eval deploy
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -97,6 +97,9 @@ chaos: ## Inject a scenario: make chaos S=S1 … S9 | reset
 
 verify-chaos: $(BIN)/.installed ## Phase 1 acceptance: each fault moves its metric in Prometheus
 	$(BIN)/python scripts/verify_chaos.py
+
+verify-telemetry: $(BIN)/.installed ## Phase 2 acceptance: graph, live service metrics, WebSocket
+	$(BIN)/python scripts/verify_telemetry.py
 
 # ---------- later phases ----------
 eval: ## Run the evaluation harness (Phase 10)

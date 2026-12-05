@@ -7,7 +7,7 @@ added. Exact versions are pinned in `*/requirements.lock`, `requirements-dev.loc
 ## AI development tools
 | Tool | Use | Licence / terms |
 |---|---|---|
-| Claude Code (Anthropic), model Claude Opus 5.5 | Pair-programming: scaffolding, code, tests, docs | Anthropic commercial terms |
+| Claude Code (Anthropic), model Claude Opus 5.5 | Pair-programming: scaffolding, code, tests, docs. From Phase 2, parallel Claude Code sub-agents build separate modules against contracts written first; every result is integrated, linted, tested and verified live by the main session | Anthropic commercial terms |
 | ECC Claude Code kit (github.com/affaan-m/ECC, commit `4adeee6`, curated subset) | Skills, agents, commands and coding rules in `.claude/` and `docs/rules/` | MIT (`ECC-LICENSE`) |
 
 ## Model APIs (runtime)
@@ -29,6 +29,12 @@ added. Exact versions are pinned in `*/requirements.lock`, `requirements-dev.loc
 | prometheus-client | ShopLite `/metrics` exposition (Phase 1) | Apache-2.0 |
 | asyncpg, asyncpg-stubs | ShopLite Postgres access, its type stubs (Phase 1) | Apache-2.0 / BSD-3-Clause |
 | redis-py | ShopLite price cache (Phase 1) | MIT |
+| SQLAlchemy 2 | Sentinel ORM, async engine (Phase 2) | MIT |
+| Alembic | Database migrations (Phase 2) | MIT |
+| PyYAML (+ types-PyYAML) | `config/*.yaml` loading (Phase 2) | MIT / Apache-2.0 |
+| Drain3 (+ its pins cachetools, jsonpickle) | Log template mining (Phase 2) | MIT / MIT / BSD-3-Clause |
+| aiosqlite | SQLite driver for DB tests (Phase 2, dev only) | MIT |
+| websockets | WebSocket server (via uvicorn[standard]) and the Phase 2 acceptance client | BSD-3-Clause |
 
 ## Frontend (dashboard)
 | Package | Use | Licence |

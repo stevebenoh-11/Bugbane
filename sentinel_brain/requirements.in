@@ -3,3 +3,9 @@ fastapi
 uvicorn[standard]
 pydantic>=2
 httpx
+# Phase 2: storage, catalog, log templates
+sqlalchemy[asyncio]>=2
+alembic
+asyncpg
+pyyaml
+drain3

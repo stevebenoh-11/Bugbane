@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 0 | Scaffolding | **done** 2026-12-05 | `make up`, `make test`, `make lint` all exit 0 |
 | 1 | Demo app, chaos, load | **done** 2026-12-05 | `make up` 12/12 healthy, `make verify-chaos` 10/10, `make test`, `make lint` exit 0 |
-| 2 | Collectors, storage, catalog, dependency graph | not started | |
+| 2 | Collectors, storage, catalog, dependency graph | **done** 2026-12-05 | `make verify-telemetry` 6/6, `make test` (194), `make lint` exit 0 |
 | 3 | Detection, alerts, correlation, incidents | not started | |
 | 4 | Investigation, LLM RCA, grounding, fallback | not started | |
 | 5 | Policy, executor, approvals, audit | not started | |
@@ -76,3 +76,43 @@ tsc and Vitest; ECC kit in `.claude/` and `docs/rules/`.
 - `shoplite_chaos_*` metrics are for verification only; Phase 2 must exclude them (D-023).
 - S3/S8 deploy through Compose env vars; the deploy *event* the planner cites is recorded from Phase 5.
 - S1's 0.5 MB/s leak takes ~6 min from baseline to the 256 MB limit; `verify-chaos` uses 4 MB/s for speed.
+
+### Phase 2: Collectors, storage, catalog, dependency graph (2026-12-05) — done
+**How:** shared contracts written and tested first (settings, catalog, telemetry model + ring buffer,
+event bus); three parallel sub-agents then built the DB layer, the collectors and the API against
+them; the main session integrated, linted, tested and verified live (see DISCLOSURE).
+
+**Built:**
+- **Catalog** `config/services.yaml` → `sentinel_brain/catalog.py` (6 entries: 4 services + shop-db,
+  redis; criticality, owner, SLOs, declared deps), synced to the `services` table at startup (D-036).
+- **Storage:** SQLAlchemy 2 models for every BUILD_PLAN §7 table (15) plus the columns API.md needs;
+  Alembic migration `0001` run at startup; portable PostgreSQL/SQLite (D-036).
+- **Collectors** (`sentinel_brain/collectors/`): Prometheus poller (allowlisted PromQL, never
+  `shoplite_chaos_*`, D-023), Docker stats (CPU %, memory, health, restarts, OOM) and Docker events
+  (reconnect with `since`) via async httpx over the read-only proxy (D-032, D-033), log streaming
+  (multiplexed frames) + Drain3 template mining (D-035), `CollectorRunner` sampling every 5 s.
+- **Telemetry store:** 30-min ring buffer of merged per-service snapshots, baseline stats (D-034).
+- **Dependency graph:** declared ∪ discovered (`http_client_requests_total`, `dependency_calls_total`).
+- **API:** `/api/services`, `/api/services/{name}/metrics`, `/api/graph`, `/ws` (`metrics.tick` every
+  5 s), error envelope, `/api/health` with db/prometheus/collectors/baseline. No auth yet (D-031).
+- `make verify-telemetry` (`scripts/verify_telemetry.py`); `scripts/probe_collectors.py` (live probe).
+
+**Verified:**
+- `make test` → **194 passed** (contracts, DB incl. migration-vs-models diff, collectors with mocked
+  Prometheus/Docker APIs, graph, API, WebSocket, health, lifespan on SQLite incl. unreachable DB).
+- `make lint` → ruff, ruff format, mypy strict (96 files), oxlint, `tsc -b`: clean. Exit 0.
+- DB migration also checked against a throwaway PostgreSQL 16.16 (15 tables, empty model diff).
+- `make verify-telemetry` → **6/6 PASS**: health components all `ok`; graph 6 nodes / 8 edges, every
+  edge declared **and** discovered; live services (e.g. gateway 19.7 rps, p95 43.6 ms, cpu 5.0 %,
+  mem 68.1 MB) with `updated_at` advancing every 5 s; 1-min series with baseline; 404 envelope;
+  `metrics.tick` over `/ws`.
+- Live probe: 6 containers followed; restarting inventory produced kill/stop/die/start/restart/
+  health_status events; 4,251 log lines → 18 templates, including the injected payments ERROR and the
+  cascade errors in gateway/orders while inventory was down.
+
+**Known issues / notes:**
+- Read endpoints and `/ws` are unauthenticated until Phase 5 (localhost only).
+- Log templates and Docker events are collected and published on the bus but have no REST endpoint yet;
+  Phase 3 consumes them for detection.
+- Drain3 mining runs on the event loop without rate limiting (~80 lines/s today); Phase 8 adds redaction
+  and quarantine before anything reaches an LLM.

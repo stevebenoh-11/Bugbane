@@ -94,6 +94,11 @@ services:
     depends_on:
       sentinel-db:
         condition: service_healthy
+      # Collectors degrade gracefully without these, but start them first to avoid noisy warnings.
+      docker-socket-proxy:
+        condition: service_started
+      prometheus:
+        condition: service_started
     healthcheck:
       <<: *python-healthcheck
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]

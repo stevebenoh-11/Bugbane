@@ -1,0 +1,18 @@
+"""GET /api/graph: the dependency graph (contract in docs/API.md)."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from sentinel_brain.api.state import AppState, get_state
+from sentinel_brain.correlation.graph import Graph, build_graph
+
+router = APIRouter(prefix="/api", tags=["graph"])
+
+
+@router.get("/graph", response_model=Graph)
+async def get_graph(state: Annotated[AppState, Depends(get_state)]) -> Graph:
+    # blast_radius stays null until incidents exist (Phase 3).
+    return build_graph(state.catalog, state.store)

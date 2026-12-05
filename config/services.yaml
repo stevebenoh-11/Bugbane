@@ -1,2 +1,50 @@
-# Service catalog: criticality, declared deps, SLOs, owner (BUILD_PLAN 8.1, 8.3)
-# Populated in Phase 2. See docs/BUILD_PLAN.md.
+# Service catalog (BUILD_PLAN 8.1, 8.3). Loaded by sentinel_brain/catalog.py at startup and synced to
+# the `services` table. `depends_on` are the *declared* edges of the dependency graph; Sentinel adds
+# *discovered* edges from http_client_requests_total / dependency_calls_total.
+#
+# kind:        service | database | cache
+# criticality: critical | high | medium | low
+# slo:         only for kind=service (p95 latency in ms, error rate as a 0..1 ratio)
+# user_facing: true for services users hit directly (prioritization, BUILD_PLAN 8.3)
+
+services:
+  - name: gateway
+    kind: service
+    criticality: critical
+    owner: team-edge
+    user_facing: true
+    slo: {latency_p95_ms: 500, error_rate: 0.02}
+    depends_on: [orders, inventory]
+
+  - name: orders
+    kind: service
+    criticality: high
+    owner: team-orders
+    slo: {latency_p95_ms: 400, error_rate: 0.02}
+    depends_on: [payments, inventory, shop-db, redis]
+
+  - name: payments
+    kind: service
+    criticality: critical
+    owner: team-payments
+    slo: {latency_p95_ms: 300, error_rate: 0.01}
+    depends_on: [shop-db]
+
+  - name: inventory
+    kind: service
+    criticality: high
+    owner: team-inventory
+    slo: {latency_p95_ms: 250, error_rate: 0.01}
+    depends_on: [shop-db]
+
+  - name: shop-db
+    kind: database
+    criticality: critical
+    owner: team-platform
+    depends_on: []
+
+  - name: redis
+    kind: cache
+    criticality: medium
+    owner: team-platform
+    depends_on: []
