@@ -521,7 +521,7 @@ Request: `{"mode": "suggest"}` (`off` = recommend only, `suggest` = everything n
 ```json
 {"provider": "anthropic", "configured": "anthropic", "status": "ok", "degraded_reason": null}
 ```
-`provider`: the active provider (`anthropic` | `ollama` | `mock` | `broken` | `none`). `configured`:
+`provider`: the active provider (`anthropic` | `gemini` | `groq` | `ollama` | `mock` | `broken` | `none`; `gemini` since D-090, `groq` since D-091). `configured`:
 `LLM_PROVIDER`. `status`: `ok` | `disabled` | `degraded` | `down` (`down` = simulated outage).
 `degraded_reason`: `null`, why the provider is disabled, `simulated_outage`, `circuit_open` or
 `budget_exceeded`.

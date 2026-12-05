@@ -662,3 +662,124 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   Caddy's internal CA, no ACME): `/` is the dashboard, `/companion/` the companion,
   `/api/health` 200; the companion spec and the dashboard smoke spec pass through it. Cost: the
   first cloud build pulls the Flutter build image (about 7 GB unpacked) onto the 40 GB VM.
+
+## D-089 Companion redesign: one theme from DESIGN.md, live updates, decision in the incident (companion)
+- **Problem:** the companion was stock Material 3: `ColorScheme.fromSeed` repainted the palette
+  (lavender primary, grey nav, pill buttons, shadowed cards), the severity map collapsed medium and
+  low onto the action blue, `'monospace'` was not bundled (IDs fell back to Roboto), and colours
+  were hard-coded per widget. The critique (`.impeccable/critique/`, 21/40) also found the incident
+  card's header overflowing on the first screen (72 px at 390 wide, 142 px at 320), an unkeyed
+  approval card that let a typed reason move to another approval after a poll, and the approval
+  split from its evidence on another tab. It polled instead of using the WebSocket.
+- **Choice:**
+  - One `ThemeData` in `companion/lib/theme.dart`, built from DESIGN.md ("The Night-Shift
+    Console", D-085's dashboard tokens): an explicit `ColorScheme` (no seed), component themes for
+    every Material widget used, and a `SentinelTokens` ThemeExtension carrying the status
+    vocabulary (severity, state, health, tier, PDSA, action state) and the type roles. Widgets
+    read `context.tokens`; a test fails if any other file contains `Color(0x…)` or `Colors.*`
+    (other than transparent).
+  - Type: Inter (UI) and JetBrains Mono (IDs, catalog calls, evidence refs), both SIL OFL 1.1 from
+    their official GitHub releases, bundled like Roboto was (the CSP forbids font CDNs). Roboto stays
+    bundled only as the web engine's fallback face; no text is set in it.
+  - Live: `lib/live.dart` opens the existing `/ws?token=<JWT>` (docs/API.md) with reconnect and
+    backoff (1 s to 15 s); screens refetch their REST resource on matching events and poll every 5 s
+    while the socket is down, as the dashboard does. The companion's nginx now proxies `/ws` with the
+    upgrade headers (locally on :3001); in the cloud Caddy already routes `/ws` to the dashboard's
+    nginx. New dependency `web_socket_channel` 3.0.3.
+  - Screens: the incident shows a stage rail (same stages and rule as the dashboard's
+    `stageStatuses`), the timeline in order, the leading hypothesis (others on demand), plan and
+    actions together, and, while an approval waits on it, a pinned "Decision needed" bar that opens
+    the approval card in a sheet. The card adds evidence (from `card.evidence`), a live countdown and
+    plain-language headlines with the exact call beneath. Approve stays one deliberate tap on a
+    button that is disabled until the 5–500 character reason is valid; no swipe, no new
+    confirmation step. Global DEGRADED MODE strip and an approvals count on the nav. Skeleton
+    loading, pull to refresh, explanatory empty states, status-mapped errors (never a raw
+    exception), a stale-data notice. Phone: bottom nav; ≥ 840 dp: navigation rail; content width
+    ≥ 880 dp: incident list and detail side by side.
+  - Motion carries state only and is skipped under reduced motion: a state change tints the incident
+    card in its new colour for 1.6 s, the rail fills and dots change as stages complete, new
+    timeline steps fade in.
+  - Unchanged: every REST call, auth (token in memory, 401 → sign out), approval rules and the
+    decision request. `api.dart` gains only a read-only `baseUrl` getter; models parse
+    `card.evidence`, which the API already returned.
+- **Reason:** the companion now reads as the same product as the dashboard on stage, and the one
+  moment it exists for, a person approving a risky action, happens next to its evidence.
+  Verified: `flutter analyze` clean; 19 tests pass (3 new widget tests, 4 new logic tests). One
+  existing widget test gained an `ensureVisible` before tapping Approve, because the decision now
+  sits below the evidence. Rendered through the Flutter test harness at 390×844, 320×640, 320×640
+  at 130 % text, 800×1280, 1024×768 and 1280×800 with no layout overflow (no browser can start in
+  this WSL environment, so the Playwright companion spec and motion capture were not run).
+
+## D-090 Google Gemini as an LLM provider via its OpenAI-compatible endpoint (llm)
+- **Problem:** the request was to add Gemini next to Anthropic and Ollama (D-002 had listed extra
+  providers as the first thing to cut; this reverses that for Gemini only). It must keep the provider
+  contract: structured JSON, validation and one repair retry, timeouts, the breaker, cost metering
+  against the daily budget, and the deterministic fallback on any error, with injection defences
+  unchanged.
+- **Choice:** `LLM_PROVIDER=gemini` → `GeminiProvider`
+  ([llm/gemini_provider.py](../sentinel_brain/llm/gemini_provider.py)) calling
+  `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` with plain **httpx**
+  (already a dependency, same pattern as the Ollama provider), not the `google-genai` SDK and not the
+  `openai` SDK: no new package, full control of retries and timeouts, and the OpenAI wire format maps
+  directly onto the existing `Message` / `ToolCall` types.
+  - Key: `GEMINI_API_KEY` (settings treat `change-me` as unset; `repr` shows only set/unset). It is
+    sent only in the `Authorization` header; errors carry the HTTP status and at most 200 characters
+    of Google's error body, never headers or the URL with credentials.
+  - Models: `LLM_MODEL_RCA` / `LLM_MODEL_FAST`; when unset and the provider is `gemini`, both default
+    to `gemini-3.8-flash`. A `claude-*` model name with `gemini` logs a warning. Optional
+    `GEMINI_BASE_URL` overrides the endpoint (not in `.env.example`).
+  - Structured output: `response_format: json_schema`; an HTTP 400 that names the schema or response
+    format is re-sent once as `json_object` (Google documents schema limits, and forum reports show
+    the compatibility layer does not always enforce the schema). Validation, the single repair retry
+    and the fallback are the Diagnoser's, unchanged.
+  - Errors: 429 / 5xx / transport errors are retried twice (0.5 s, 1.5 s) inside the call; a timeout
+    is raised at once as a transient `LLMCallError` (no retry, so the per-call budget holds);
+    `finish_reason` `length` or `content_filter` is permanent. Any of them reaches the agents as an
+    `LLMError` → deterministic RCA, DEGRADED MODE.
+  - Cost: `gemini-3.8-flash` at $1.50 input / $7.50 output / $0.15 cache read per million tokens,
+    no cache-write charge, in `config/llm.yaml` and `DEFAULT_PRICES`, **marked as an estimate**:
+    figures from third-party price trackers on 2026-12-05, not confirmed on Google's rate card. The
+    introductory rate ($0.75 / $3.75) ends 2026-12-31; the standard rate is used so the $5 daily
+    budget never under-counts. Thinking tokens: output is `max(completion_tokens, total - prompt)`.
+  - Injection defences: unchanged. Quarantine happens when evidence is collected, before any
+    provider; a test runs the real Investigator through `LLMClient` and `GeminiProvider` with a forged
+    log line and checks no request body contains it.
+  - `docs/API.md`: the LLM settings `provider` value list gains `gemini` (no shape change).
+- **Reason:** removes vendor lock-in (G9) without a new dependency or any change to the safety
+  path. Verified: 15 new tests ([test_brain_llm_gemini.py](../sentinel_brain/tests/test_brain_llm_gemini.py),
+  mocked transport, no network); `make test` (1336 Python + 86 dashboard tests) and `make lint`
+  pass. Not verified against the live Gemini API (no key in this environment): the first real run
+  should be watched for schema rejections and for whether the model id is served under that name.
+
+## D-091 Groq as an LLM provider; Gemini and Groq share one OpenAI-compatible core (llm)
+- **Problem:** the request was a proper Groq provider. Groq, like Gemini (D-090), serves the OpenAI
+  chat-completions format, so a second copy of the Gemini code would duplicate the schema fallback,
+  retries, key hygiene and usage accounting. Live use of Gemini (same day) also found two gaps that
+  every OpenAI-compatible backend shares: Gemini 3 needs each tool call's `extra_content` (thought
+  signature) sent back verbatim, or the next turn is HTTP 400; and a reasoning model's default
+  thinking time pushed one Investigator turn past its 30 s budget.
+- **Choice:**
+  - [llm/openai_compat.py](../sentinel_brain/llm/openai_compat.py) holds the whole wire format
+    (`OpenAICompatProvider`); [gemini_provider.py](../sentinel_brain/llm/gemini_provider.py) and
+    [groq_provider.py](../sentinel_brain/llm/groq_provider.py) only set `name` and the default base
+    URL. Error messages carry the provider name. Returned tool calls are echoed verbatim on the next
+    turn (only the id is ours). `reasoning_effort` is configurable per provider in
+    `config/llm.yaml` (`gemini:` / `groq:` sections, default `low`); a 400 that rejects it drops
+    the parameter for good.
+  - `LLM_PROVIDER=groq` → `GroqProvider` at `https://api.groq.com/openai/v1/` (`GROQ_BASE_URL`
+    overrides), key `GROQ_API_KEY` (same handling as the other keys: never logged, `repr` shows
+    set/unset, a secret in `deploy_cloud.sh`). Default models when `LLM_MODEL_*` are unset:
+    `openai/gpt-oss-120b` (RCA) and `openai/gpt-oss-20b` (fast). Groq withdrew its Llama models from
+    on-demand use in 2026 (enterprise only), and GPT-OSS supports tool calls and `reasoning_effort`.
+  - Prices, **estimates** from third-party trackers (2026-12-05): GPT-OSS 120B $0.15 in / $0.60 out,
+    20B $0.075 / $0.30 per million tokens, cached input at half price. Free-tier keys are not billed;
+    the meter still counts at these rates, so the daily budget stays conservative.
+  - `docs/API.md`: the LLM settings `provider` values gain `groq` (no shape change).
+- **Reason:** one tested implementation of the OpenAI format instead of two, and a second hosted
+  option with a no-card free tier. **Known limit:** Groq's free tier caps tokens per minute per model
+  (third-party figures around 8,000 TPM for GPT-OSS 120B; check console.groq.com/docs/rate-limits).
+  One Investigator turn can send 5,000–15,000 tokens, so on a free key a second turn in the same
+  minute can get HTTP 429; after two retries the incident falls back to the deterministic RCA
+  (DEGRADED MODE). A paid Groq tier removes this. Verified: 7 Groq tests plus the 18 Gemini tests
+  on the shared core (mocked transport); not run against the live Groq API (no key here).
+

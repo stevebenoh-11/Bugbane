@@ -556,3 +556,18 @@ compose publishes only Caddy and puts the companion on `edgenet`.
 
 **Known issues:** not yet run on a cloud VM; the first cloud build pulls the Flutter build image
 (about 7 GB unpacked).
+
+### Companion redesign (2026-12-05) — done
+**Built:** the companion follows DESIGN.md through one theme (`companion/lib/theme.dart`), bundles
+Inter and JetBrains Mono, updates live over the existing WebSocket (polls while it is down), shows
+the incident's progress rail and its waiting decision in place, and adapts phone / tablet / browser
+(D-089). Design records: PRODUCT.md, DESIGN.md, `.impeccable/critique/` (critique 21/40 before the
+redesign).
+
+**Verified:** `make companion-test` equivalent (`flutter analyze` clean, 19 tests pass); renders at
+six sizes with no overflow; companion image rebuilt.
+
+**Known issues:** the Playwright companion spec was not run here (no browser can start in this WSL
+environment: missing libnspr4); app icons are still the Flutter template (Sentinel has no mark yet;
+the dashboard favicon is the Vite logo).
+

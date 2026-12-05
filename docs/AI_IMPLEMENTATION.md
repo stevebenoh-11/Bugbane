@@ -36,14 +36,14 @@ breaker from [config/llm.yaml](../config/llm.yaml); everything is wired in
 
 | Setting | Value (default) |
 |---|---|
-| `LLM_PROVIDER` | `anthropic` in `.env.example` (`none` in code); also `ollama`, `mock`, `none`, `broken` |
-| RCA tier (`LLM_MODEL_RCA`) | `claude-sonnet-5-5`: Investigator and Diagnoser |
-| Fast tier (`LLM_MODEL_FAST`) | `claude-haiku-5-5`: Ask Sentinel |
+| `LLM_PROVIDER` | `anthropic` in `.env.example` (`none` in code); also `gemini`, `groq`, `ollama`, `mock`, `none`, `broken` |
+| RCA tier (`LLM_MODEL_RCA`) | `claude-sonnet-5-5` (`gemini-3.8-flash` with `gemini`, `openai/gpt-oss-120b` with `groq`, when unset): Investigator and Diagnoser |
+| Fast tier (`LLM_MODEL_FAST`) | `claude-haiku-5-5` (`gemini-3.8-flash` with `gemini`, `openai/gpt-oss-20b` with `groq`): Ask Sentinel |
 | Effort | `medium` (`output_config.effort`) |
-| Timeouts | Diagnoser call 60 s; one Investigator tool turn 30 s; SDK retries 2 with backoff inside each |
+| Timeouts | Diagnoser call 60 s; one Investigator tool turn 30 s; SDK retries 2 with backoff inside each (Gemini: 2 retries on 429/5xx/transport errors; a timeout is not retried) |
 | Circuit breaker | 3 consecutive failures → open 60 s → one half-open trial ([llm/breaker.py](../sentinel_brain/llm/breaker.py)) |
 | Daily budget | `LLM_DAILY_BUDGET_USD` (5) → over budget, no further calls (degraded) |
-| Prices | per model in `config/llm.yaml`; an unlisted model is priced like the most expensive listed one, so the budget never under-counts (Ollama: unlisted local models cost 0) |
+| Prices | per model in `config/llm.yaml`; an unlisted model is priced like the most expensive listed one, so the budget never under-counts (Ollama: unlisted local models cost 0). Gemini 3.8 Flash (standard rate) and Groq's GPT-OSS models are listed, marked as estimates (D-090, D-091) |
 
 Providers ([llm/provider.py](../sentinel_brain/llm/provider.py)):
 
@@ -52,6 +52,20 @@ Providers ([llm/provider.py](../sentinel_brain/llm/provider.py)):
   Investigator; the system prompt is cached (`cache_control: ephemeral`); a policy refusal on
   Sonnet/Opus is retried server-side (`refusal_fallback`), otherwise it is an error and the
   fallback runs.
+- **Gemini** ([gemini_provider.py](../sentinel_brain/llm/gemini_provider.py), D-090): Google's
+  OpenAI-compatible endpoint (`https://generativelanguage.googleapis.com/v1beta/openai/`) over plain
+  httpx, key `GEMINI_API_KEY` in the `Authorization` header only (never logged, never in a URL or
+  error). RCA and Ask use `response_format: json_schema`; if Gemini rejects the schema (HTTP 400)
+  the call is re-sent once in plain JSON mode. Either way the text goes through the same validation
+  and one repair retry as every provider, then the deterministic fallback. Tools are OpenAI-style
+  function calls. Truncation (`finish_reason: length`) and a safety block are permanent errors.
+  Thinking tokens are billed as output.
+- **Groq** ([groq_provider.py](../sentinel_brain/llm/groq_provider.py), D-091): Groq's
+  OpenAI-compatible endpoint (`https://api.groq.com/openai/v1/`), key `GROQ_API_KEY`, default models
+  `openai/gpt-oss-120b` (RCA) and `openai/gpt-oss-20b` (fast) with `reasoning_effort: low`. Gemini
+  and Groq share one implementation of the OpenAI wire format
+  ([openai_compat.py](../sentinel_brain/llm/openai_compat.py)): the same schema fallback, retries,
+  timeout handling, key hygiene and usage accounting.
 - **Ollama** ([ollama_provider.py](../sentinel_brain/llm/ollama_provider.py)): local models for
   data residency or offline use (`LLM_MODEL_RCA`/`LLM_MODEL_FAST` set to local model names).
 - **Mock** ([mock_provider.py](../sentinel_brain/llm/mock_provider.py)): replays recorded fixtures
@@ -254,7 +268,12 @@ acceptable actions, timeouts). `make eval RUNS=n MODE=ai|rules_only|both`:
 
 Unit tests use the Mock provider for every LLM path: grounding, schema repair, the 8-call budget,
 provider failure → fallback, and the end-to-end investigation on S5 with `mock`, `none` and
-`broken` providers ([sentinel_brain/tests/](../sentinel_brain/tests/), files
+`broken` providers. The Gemini provider is tested over a mocked HTTP transport: request shape,
+usage and cost, retries, the key staying out of logs, bad JSON → one repair through the Diagnoser,
+a timeout → the deterministic fallback on S5 (DEGRADED MODE), and a forged log line never appearing
+in any request body ([test_brain_llm_gemini.py](../sentinel_brain/tests/test_brain_llm_gemini.py));
+Groq's endpoint, defaults, prices, repair and timeout fallback in
+[test_brain_llm_groq.py](../sentinel_brain/tests/test_brain_llm_groq.py) ([sentinel_brain/tests/](../sentinel_brain/tests/), files
 `test_brain_diagnosis_*`, `test_brain_investigation_*`, `test_brain_llm_*`).
 
 ## 12. Responsible AI
@@ -279,4 +298,5 @@ provider failure → fallback, and the end-to-end investigation on S5 with `mock
 - **Data sent to the model provider.** Only the incident's sanitized evidence and the prompts.
   Telemetry is not scanned for credentials before it is sent (see
   [SECURITY.md](SECURITY.md#9-known-limitations)); with `LLM_PROVIDER=ollama` nothing leaves the
-  machine.
+  machine. With `gemini` or `groq` the same sanitized evidence goes to Google or Groq under their API terms;
+  quarantined telemetry is replaced by a placeholder before any provider sees it.

@@ -30,6 +30,8 @@ Instructions given to Claude Code live in [CLAUDE.md](../CLAUDE.md) and [BUILD_P
 | Service | Used for | When |
 |---|---|---|
 | **Anthropic Claude API** (`claude-sonnet-5-5` RCA tier, `claude-haiku-5-5` fast tier by default; models set in `.env`) | Investigator tool loop, Diagnoser RCA, Ask Sentinel ([AI_IMPLEMENTATION.md](AI_IMPLEMENTATION.md)) | Only when `ANTHROPIC_API_KEY` is set and `LLM_PROVIDER=anthropic`; sanitized incident evidence is sent |
+| **Google Gemini API** (optional; `gemini-3.8-flash` for both tiers by default, via the OpenAI-compatible endpoint, D-090) | Alternative LLM provider for the Investigator, Diagnoser and Ask Sentinel | Only when `GEMINI_API_KEY` is set and `LLM_PROVIDER=gemini`; sanitized incident evidence is sent (Gemini API terms) |
+| **Groq API** (optional; `openai/gpt-oss-120b` RCA, `openai/gpt-oss-20b` fast by default, OpenAI-compatible endpoint, D-091) | Alternative LLM provider for the Investigator, Diagnoser and Ask Sentinel | Only when `GROQ_API_KEY` is set and `LLM_PROVIDER=groq`; sanitized incident evidence is sent (Groq API terms) |
 | **Ollama** (optional, local models) | Alternative LLM provider, data stays on the machine | `LLM_PROVIDER=ollama` |
 | **Let's Encrypt** (ACME, via Caddy) | TLS certificate for the cloud URL | Cloud deployment only |
 | **sslip.io** (wildcard DNS: `<ip>.sslip.io` resolves to `<ip>`) | Public name for the cloud VM when no domain is configured | Cloud deployment only |
@@ -113,8 +115,11 @@ The phone/web companion in `companion/` (D-086). Direct dependencies from
 |---|---|---|---|
 | Flutter SDK (framework, engine, CanvasKit renderer, `flutter_test`) | 3.44.0 | UI toolkit; the web build bundles the engine | BSD-3-Clause; the build ships every third-party notice of the engine in `assets/NOTICES` |
 | http | 1.6.0 | REST client for the brain's API | BSD-3-Clause |
+| web_socket_channel (+ web_socket 1.0.1, crypto 3.0.8) | 3.0.3 | Live updates over the brain's `/ws` (D-089) | BSD-3-Clause |
 | flutter_lints (+ lints 5.1.1) | 5.0.0 | Analyzer rules (development only) | BSD-3-Clause |
-| Roboto font (Regular, Medium, Bold) | from the Flutter SDK's `material_fonts` | Bundled into the app so the web build never fetches Google Fonts ([licence](../companion/assets/fonts/Roboto_LICENSE.txt)) | Apache-2.0 |
+| Roboto font (Regular, Medium, Bold) | from the Flutter SDK's `material_fonts` | Bundled as the web engine's fallback face so it never fetches Google Fonts; no UI text uses it since D-089 ([licence](../companion/assets/fonts/Roboto_LICENSE.txt)) | Apache-2.0 |
+| Inter font (Regular, Medium, SemiBold, Bold) | 4.1 (github.com/rsms/inter release) | UI typeface, as in DESIGN.md (D-089) ([licence](../companion/assets/fonts/Inter_LICENSE.txt)) | SIL OFL 1.1 |
+| JetBrains Mono font (Regular, Medium) | 2.304 (github.com/JetBrains/JetBrainsMono release) | Identifiers, catalog calls and evidence references (D-089) ([licence](../companion/assets/fonts/JetBrainsMono_LICENSE.txt)) | SIL OFL 1.1 |
 | Flutter `create` template files | 3.44.0 | `companion/web/` icons, favicon, manifest and `index.html` skeleton | BSD-3-Clause |
 
 Transitive packages (all from pub.dev, licences read from each package's `LICENSE`):
