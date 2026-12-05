@@ -26,5 +26,4 @@ eval/results/*.json
 !eval/results/latest.json
 
 # local tool state
-.claude/settings.local.json
 *.log

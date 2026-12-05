@@ -23,9 +23,9 @@
 ps, test, lint, fmt, install, lock, chaos, eval, deploy, demo; later-phase targets exit 1 with the phase
 that delivers them); `docker-compose.yml` skeleton (sentinel-db, sentinel-brain, sentinel-executor on
 `sentinelnet`; `shopnet` declared); `docker-compose.cloud.yml` stub; `.env.example` + `scripts/init_env.sh`
-(random secrets); `scripts/reset.sh`; `docs/API.md` (full contract, frozen); `CLAUDE.md`; DECISIONS,
+(random secrets); `scripts/reset.sh`; `docs/API.md` (full contract, frozen); DECISIONS,
 DISCLOSURE, REQUIREMENTS_MATRIX; placeholder docs; Vite React-TS dashboard scaffold with oxlint, strict
-tsc and Vitest; ECC kit in `.claude/` and `docs/rules/`.
+tsc and Vitest.
 
 **Verified:**
 - `make lint` → ruff: all checks passed; ruff format: 24 files formatted; mypy (strict): no issues in
@@ -79,7 +79,7 @@ tsc and Vitest; ECC kit in `.claude/` and `docs/rules/`.
 
 ### Phase 2: Collectors, storage, catalog, dependency graph (2026-12-05) — done
 **How:** shared contracts written and tested first (settings, catalog, telemetry model + ring buffer,
-event bus); three parallel sub-agents then built the DB layer, the collectors and the API against
+event bus); three parallel workstreams then built the DB layer, the collectors and the API against
 them; the main session integrated, linted, tested and verified live (see DISCLOSURE).
 
 **Built:**
@@ -118,7 +118,7 @@ them; the main session integrated, linted, tested and verified live (see DISCLOS
   and quarantine before anything reaches an LLM.
 
 ### Phase 3: Detection, alerts, correlation, incidents (2026-12-05) — done
-**How:** contracts first (`detection/model.py`, `correlation/model.py`); three parallel sub-agents built
+**How:** contracts first (`detection/model.py`, `correlation/model.py`); three parallel workstreams built
 detection, correlation and persistence/API; the main session wrote the Monitor agent, the wiring and the
 acceptance script, then verified end to end.
 
@@ -163,7 +163,7 @@ acceptance script, then verified end to end.
 
 ### Phase 4: Investigation, LLM RCA, grounding, fallback (2026-12-05) — done
 **How:** contracts first (`llm/schemas.py`, `llm/provider.py`, `llm/gateway.py`,
-`investigation/model.py`); three parallel sub-agents built the LLM layer, the investigation
+`investigation/model.py`); three parallel workstreams built the LLM layer, the investigation
 (pre-collection, sanitizing, tools, Investigator, fallback) and the Diagnoser/grounding/persistence;
 the main session wrote the Investigation agent, the wiring, `make verify-rca` and verified live.
 
@@ -213,7 +213,7 @@ the main session wrote the Investigation agent, the wiring, `make verify-rca` an
 
 ### Phase 5: Policy, executor, approvals, audit (2026-12-05) — done
 **How:** contracts first (`policy/model.py`, Phase 5 settings, AppState hooks); three parallel
-sub-agents built the executor service, the policy engine + tickets + audit chain, and auth + the
+workstreams built the executor service, the policy engine + tickets + audit chain, and auth + the
 remediation repository + REST API; the main session wrote the Remediation agent, the executor client,
 the wiring and `make verify-remediation`, then verified live.
 
@@ -267,7 +267,7 @@ the wiring and `make verify-remediation`, then verified live.
 
 
 ### Phase 6: Verification, alternatives, knowledge base (2026-12-05) — done
-**How:** contracts first (`verification/model.py`, `kb/model.py`); two parallel sub-agents built the
+**How:** contracts first (`verification/model.py`, `kb/model.py`); two parallel workstreams built the
 Verifier + verification repository and the knowledge base + Scribe report while Phase 5 was verified
 and committed; a third built the Phase 6 API; the main session integrated the Verifier, next-plan
 logic, undo and the KB into the Remediation agent, added S8's backdated deploy (D-005, D-052) and
@@ -324,7 +324,7 @@ logic, undo and the KB into the Remediation agent, added S8's backdated deploy (
 
 ### Phase 7: Dashboard (2026-12-05) — done
 **How:** contracts first (`api/client.ts`, `live/live.ts`, `auth/auth.tsx`); three parallel
-sub-agents built the incident page, the shell + remaining pages + serving, and the backend Chaos Lab
+workstreams built the incident page, the shell + remaining pages + serving, and the backend Chaos Lab
 and security-events APIs while Phase 6 was verified; the main session integrated them (routers,
 compose, backdated deploys for S8, e2e runner) and ran the acceptance.
 
@@ -380,7 +380,7 @@ compose, backdated deploys for S8, e2e runner) and ran the acceptance.
 - The Overview's first paint is a skeleton for ~1 s while five resources load.
 
 ### Phases 8–12: how they were built (2026-12-05)
-Four sub-agents built Phases 8, 9, 10 and 11 in parallel (code and unit tests only, no access to the
+Four parallel workstreams built Phases 8, 9, 10 and 11 in parallel (code and unit tests only, no access to the
 live stack); a fifth wrote the Phase 12 docs. The main session wired routers, Makefile, compose and
 docs, ran every live acceptance on one shared stack, fixed what the live runs found, and committed
 each phase. Shared files (`agents/remediation.py`, `main.py`, `Makefile`, `docs/API.md`,

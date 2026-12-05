@@ -1,14 +1,14 @@
-# PROJECT SENTINEL — Master Build Plan for Claude Code
+# PROJECT SENTINEL — Master Build Plan
 
 > **TRIVORA 2026 · Project Sentinel** — AI-powered Autonomous Operations System
-> This file is the single source of truth. Claude Code: read it **fully** before writing any code, then follow the phases **in order**. Do not skip acceptance checks.
+> This file is the single source of truth. Read it **fully** before writing any code, then follow the phases **in order**. Do not skip acceptance checks.
 
 ---
 
-## 0. HOW TO USE THIS FILE (instructions for Claude Code)
+## 0. HOW TO USE THIS FILE
 
 1. Copy this file into the repo as `docs/BUILD_PLAN.md`.
-2. Create `CLAUDE.md` in the repo root containing **Section 1 (Golden Rules)** and **Section 4 (Repo Layout)** verbatim, so they persist across sessions.
+2. Keep **Section 1 (Golden Rules)** and **Section 4 (Repo Layout)** in view for the whole build.
 3. Work phase by phase (Section 9). For each phase:
    - Read the phase goal, tasks and **Acceptance Checks**.
    - Implement. Write the tests listed.
@@ -20,7 +20,7 @@
 
 ---
 
-## 1. GOLDEN RULES (copy into CLAUDE.md)
+## 1. GOLDEN RULES
 
 1. **Demo reliability beats feature count.** A feature that works 10/10 times on stage is worth more than three that work 7/10. Every scenario must be reproducible with one command.
 2. **The LLM never executes anything directly.** It can only choose `action_id`s from the Action Catalog with schema-validated params. The Policy Engine decides; the Executor acts. No free-form shell, ever.
@@ -81,11 +81,10 @@ Research of existing tools (K8sGPT, HolmesGPT, Kubernaut, Aurora, OpenSRE, Datad
 
 ---
 
-## 4. REPO LAYOUT (copy into CLAUDE.md)
+## 4. REPO LAYOUT
 
 ```
 sentinel/
-├── CLAUDE.md
 ├── Makefile
 ├── docker-compose.yml              # full local stack
 ├── docker-compose.cloud.yml        # overrides for cloud VM (Caddy, HTTPS, auth)
@@ -353,7 +352,7 @@ Detect containers with CPU < 5% and memory < 30% for 10 min while replicas > 1 �
 > **MUST-HAVE cut line:** Phases 0–8, 10 (min), 11, 12. Phase 9 items are strong differentiators — do them if time allows, in the listed order.
 
 ### Phase 0 — Scaffolding (≈1 h)
-Tasks: repo layout (Section 4); `Makefile` targets `up, down, reset, logs, test, lint, demo, chaos, eval, deploy`; `.env.example`; `docker-compose.yml` skeleton; CI-less local `make test`; `docs/API.md` (all endpoints in Section 10 with request/response JSON); `CLAUDE.md`; empty docs files.
+Tasks: repo layout (Section 4); `Makefile` targets `up, down, reset, logs, test, lint, demo, chaos, eval, deploy`; `.env.example`; `docker-compose.yml` skeleton; CI-less local `make test`; `docs/API.md` (all endpoints in Section 10 with request/response JSON); empty docs files.
 **Acceptance:** `make up` starts placeholder containers; `make test` runs (0 tests OK); `make lint` passes.
 
 ### Phase 1 — Demo app, chaos, load (≈3–4 h)
@@ -541,13 +540,12 @@ Freeze the API contract (`docs/API.md`) in hour 1 so D can build against mocks.
 
 ---
 
-## 15. FIRST PROMPT TO GIVE CLAUDE CODE
+## 15. KICKOFF
 
 ```
 Read docs/BUILD_PLAN.md completely. Then:
-1. Create CLAUDE.md from Sections 1 and 4.
-2. Create docs/PROGRESS.md and docs/DECISIONS.md.
-3. Execute Phase 0 only. Run its acceptance checks, show me the output,
+1. Create docs/PROGRESS.md and docs/DECISIONS.md.
+2. Execute Phase 0 only. Run its acceptance checks, show me the output,
    update PROGRESS.md and commit.
 Stop and wait for me before starting Phase 1.
 ```

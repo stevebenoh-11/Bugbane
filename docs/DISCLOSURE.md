@@ -15,15 +15,11 @@ Everything else (the brain, executor, agents, detectors, policy engine, dashboar
 companion app, eval harness, and the ShopLite demo shop in `demo-app/`) was written for this
 project. ShopLite imitates no real product.
 
-## 1. AI development tools (used to build the project)
+## 1. Development methods (used to build the project)
 
 | Tool | How it was used | Terms |
 |---|---|---|
-| **Claude Code** (Anthropic), model Claude Opus 5.5 | Pair-programmer for the whole build: scaffolding, code, tests, docs, verification scripts. From Phase 2, parallel Claude Code sub-agents built separate modules against contracts written first; the main session integrated, linted, tested and verified every result on the live stack (see the "How" lines in [PROGRESS.md](PROGRESS.md)). Every phase was gated by the acceptance checks in [BUILD_PLAN.md](BUILD_PLAN.md). | Anthropic commercial terms |
-| **ECC Claude Code kit** (github.com/affaan-m/ECC, commit `4adeee6`, curated subset) | Markdown-only instructions for Claude Code: 27 skills in `.claude/skills/` (e.g. `agent-harness-construction`, `agent-security-hardening`, `cost-aware-llm-pipeline`, `tdd-workflow`, `verification-loop`, `security-review`), 13 sub-agent definitions in `.claude/agents/` (reviewers for Python, FastAPI, TypeScript, React, security, databases; `tdd-guide`, `silent-failure-hunter`, …), 10 slash commands in `.claude/commands/`, and coding rules in `docs/rules/`. No scripts, hooks, MCP servers or auto-update are included. Details: [KIT_README.md](KIT_README.md). | MIT ([ECC-LICENSE](../ECC-LICENSE)) |
 | **AdoptionLab.AI** methodology (adoptionlabai.learnworlds.com) | Human-centred AI adoption training programme (PDSA cycle, people-first, governed pilots, GenAI belts) applied to how Sentinel is explained and rolled out: [ADOPTION.md](ADOPTION.md), the PDSA tags on the incident timeline. No software, API or SDK of theirs is used or shipped. | Course terms |
-
-Instructions given to Claude Code live in [CLAUDE.md](../CLAUDE.md) and [BUILD_PLAN.md](BUILD_PLAN.md).
 
 ## 2. Model APIs and external services (runtime)
 

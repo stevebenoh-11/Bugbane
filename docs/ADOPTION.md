@@ -25,7 +25,7 @@ knowledge-base match.
 
 ## 2. People first: operators stay in control
 
-AdoptionLab.AI puts people before automation. Sentinel's [golden rules](../CLAUDE.md#1-golden-rules)
+AdoptionLab.AI puts people before automation. Sentinel's [golden rules](BUILD_PLAN.md#1-golden-rules)
 encode the same idea:
 
 - **The AI recommends; it never acts.** The LLM can only name `action_id`s from a fixed catalog
