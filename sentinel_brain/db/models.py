@@ -26,6 +26,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -86,6 +87,20 @@ TIMELINE_KINDS = (
     "security_flag",
 )
 TIMELINE_MESSAGE_LEN = 500
+# docs/API.md, GET /api/incidents/{id}/trace -> `agent` (investigation.model.TraceAgent).
+TRACE_AGENTS = (
+    "monitor",
+    "correlator",
+    "investigator",
+    "diagnoser",
+    "grounding",
+    "planner",
+    "policy",
+    "executor",
+    "verifier",
+    "scribe",
+)
+TRACE_STEP_LEN = 64
 
 SERVICE_NAME_LEN = 63
 
@@ -235,6 +250,10 @@ class Incident(Base):
     tokens_used: Mapped[int] = mapped_column(Integer, default=0)
     llm_cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     feedback: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Phase 4 RCA (migration 0003).
+    rca_summary: Mapped[str | None] = mapped_column(Text)
+    missing_information: Mapped[list[str] | None] = mapped_column(JSON)
+    degraded_reason: Mapped[str | None] = mapped_column(String(64))
 
 
 class IncidentAnomaly(Base):
@@ -277,6 +296,7 @@ class Evidence(Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     captured_at: Mapped[datetime] = mapped_column(default=utcnow)
     quarantined: Mapped[bool] = mapped_column(Boolean, default=False)
+    service: Mapped[str | None] = mapped_column(String(SERVICE_NAME_LEN))  # migration 0003
 
 
 class Hypothesis(Base):
@@ -285,6 +305,7 @@ class Hypothesis(Base):
 
     id: Mapped[int] = _pk()
     incident_id: Mapped[int] = _incident_fk()
+    # Claims JSON: [{"text", "evidence_id" ("EV-0031"), "entity", "value", "verified", "reason"}].
     rank: Mapped[int] = mapped_column(Integer)
     root_service: Mapped[str] = mapped_column(String(SERVICE_NAME_LEN))
     category: Mapped[str] = mapped_column(String(32))
@@ -452,12 +473,40 @@ class LLMCall(Base):
     latency_ms: Mapped[float] = mapped_column(Float, default=0.0)
     ok: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    prompt_version: Mapped[str | None] = mapped_column(String(64))  # migration 0003
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class AgentTrace(Base):
+    """One agent step of an incident (docs/API.md `GET /api/incidents/{id}/trace`); `seq` counts
+    1, 2, ... per incident."""
+
+    __tablename__ = "agent_trace"
+    __table_args__ = (
+        one_of("agent", TRACE_AGENTS, "agent"),
+        UniqueConstraint("incident_id", "seq"),
+    )
+
+    id: Mapped[int] = _pk()
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"))
+    seq: Mapped[int] = mapped_column(Integer)
+    ts: Mapped[datetime] = mapped_column(default=utcnow)
+    agent: Mapped[str] = mapped_column(String(16))
+    step: Mapped[str] = mapped_column(String(TRACE_STEP_LEN))
+    input_summary: Mapped[str] = mapped_column(Text, default="")
+    output_summary: Mapped[str] = mapped_column(Text, default="")
+    duration_ms: Mapped[float] = mapped_column(Float, default=0.0)
+    model: Mapped[str | None] = mapped_column(String(64))
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 __all__ = [
     "NAMING_CONVENTION",
     "Action",
     "ActionPlan",
+    "AgentTrace",
     "Anomaly",
     "Approval",
     "AuditLog",

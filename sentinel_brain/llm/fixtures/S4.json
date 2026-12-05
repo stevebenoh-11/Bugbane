@@ -1,0 +1,74 @@
+{
+  "scenario": "S4",
+  "description": "inventory container crash -> crash (root inventory)",
+  "match": {
+    "root_service": "inventory",
+    "category": "crash"
+  },
+  "investigate": [
+    {
+      "name": "get_events",
+      "input": {
+        "service": "inventory",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_metrics",
+      "input": {
+        "service": "inventory",
+        "signal": "restarts",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_logs",
+      "input": {
+        "service": "orders",
+        "window_s": 300,
+        "level": "ERROR",
+        "template_id": null
+      }
+    }
+  ],
+  "rca": {
+    "status": "CONCLUSIVE",
+    "summary": "The inventory container died; while it is down, orders and gateway fail the requests that need inventory.",
+    "hypotheses": [
+      {
+        "root_service": "inventory",
+        "category": "crash",
+        "explanation": "Docker reported the inventory container dying, and inventory stopped serving traffic at the same moment. Its callers (orders, then gateway) began returning errors for requests that need stock data. Restarting inventory should restore the request path.",
+        "evidence_ids": [
+          "$EV0",
+          "$EV1",
+          "$EV2"
+        ],
+        "claims": [
+          {
+            "text": "the inventory container died",
+            "evidence_id": "$EV0",
+            "entity": "inventory",
+            "value": null
+          },
+          {
+            "text": "inventory stopped serving requests at the same time",
+            "evidence_id": "$EV1",
+            "entity": "inventory",
+            "value": null
+          },
+          {
+            "text": "orders requests to inventory started failing",
+            "evidence_id": "$EV2",
+            "entity": "orders",
+            "value": null
+          }
+        ],
+        "llm_confidence": 0.87
+      }
+    ],
+    "missing_information": [
+      "exit code and last log lines of the crashed inventory process"
+    ]
+  }
+}

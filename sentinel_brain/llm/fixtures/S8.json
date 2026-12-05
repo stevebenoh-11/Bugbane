@@ -1,0 +1,72 @@
+{
+  "scenario": "S8",
+  "description": "payments bad deploy -> bad_deployment (root payments)",
+  "match": {
+    "root_service": "payments",
+    "category": "bad_deployment"
+  },
+  "investigate": [
+    {
+      "name": "get_deployments",
+      "input": {
+        "service": "payments"
+      }
+    },
+    {
+      "name": "get_metrics",
+      "input": {
+        "service": "payments",
+        "signal": "error_rate",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_logs",
+      "input": {
+        "service": "payments",
+        "window_s": 300,
+        "level": "ERROR",
+        "template_id": null
+      }
+    }
+  ],
+  "rca": {
+    "status": "CONCLUSIVE",
+    "summary": "payments started failing right after a new version was deployed; roll back to the last known-good version.",
+    "hypotheses": [
+      {
+        "root_service": "payments",
+        "category": "bad_deployment",
+        "explanation": "The incident began minutes after a payments deploy, the error rate jumped and stayed high, and nothing upstream or downstream changed. The new version is the cause; a rollback to the previous known-good version is recommended.",
+        "evidence_ids": [
+          "$EV0",
+          "$EV1",
+          "$EV2",
+          "$EV3"
+        ],
+        "claims": [
+          {
+            "text": "payments was deployed shortly before the incident",
+            "evidence_id": "$EV0",
+            "entity": "payments",
+            "value": null
+          },
+          {
+            "text": "payments error rate jumped after the deploy",
+            "evidence_id": "$EV1",
+            "entity": "payments",
+            "value": null
+          },
+          {
+            "text": "orders checkout calls to payments began failing",
+            "evidence_id": "$EV2",
+            "entity": "orders",
+            "value": null
+          }
+        ],
+        "llm_confidence": 0.85
+      }
+    ],
+    "missing_information": []
+  }
+}

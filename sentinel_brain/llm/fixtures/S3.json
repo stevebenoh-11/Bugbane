@@ -1,0 +1,74 @@
+{
+  "scenario": "S3",
+  "description": "payments bad deploy (v2) -> bad_deployment (root payments)",
+  "match": {
+    "root_service": "payments",
+    "category": "bad_deployment"
+  },
+  "investigate": [
+    {
+      "name": "get_deployments",
+      "input": {
+        "service": "payments"
+      }
+    },
+    {
+      "name": "get_logs",
+      "input": {
+        "service": "payments",
+        "window_s": 300,
+        "level": "ERROR",
+        "template_id": null
+      }
+    },
+    {
+      "name": "get_metrics",
+      "input": {
+        "service": "payments",
+        "signal": "error_rate",
+        "window_s": 600
+      }
+    }
+  ],
+  "rca": {
+    "status": "CONCLUSIVE",
+    "summary": "A new payments version was deployed shortly before its error rate spiked; the deploy is the most likely cause and rolling back should restore service.",
+    "hypotheses": [
+      {
+        "root_service": "payments",
+        "category": "bad_deployment",
+        "explanation": "payments was redeployed with a new version minutes before the incident. Right after the deploy its error rate spiked and new error log templates appeared, while its dependencies stayed healthy. Rolling back to the previous known-good version is the safest fix.",
+        "evidence_ids": [
+          "$EV0",
+          "$EV1",
+          "$EV2",
+          "$EV3"
+        ],
+        "claims": [
+          {
+            "text": "payments was deployed with a new version shortly before errors began",
+            "evidence_id": "$EV0",
+            "entity": "payments",
+            "value": null
+          },
+          {
+            "text": "payments error rate spiked right after the deploy",
+            "evidence_id": "$EV1",
+            "entity": "payments",
+            "value": null
+          },
+          {
+            "text": "new error messages appeared in payments logs after the deploy",
+            "evidence_id": "$EV2",
+            "entity": "payments",
+            "value": null
+          }
+        ],
+        "llm_confidence": 0.88
+      }
+    ],
+    "missing_information": [
+      "changelog of the new payments version"
+    ]
+  }
+}

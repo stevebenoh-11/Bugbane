@@ -100,3 +100,14 @@ def test_memory_is_bounded() -> None:
     recent = tracker.recent(T0 + timedelta(seconds=20))
     assert len(recent) == 5
     assert recent[0].ts == T0 + timedelta(seconds=15)
+
+
+def test_seeded_version_turns_the_next_start_into_a_version_change() -> None:
+    # After a brain restart no start event was seen; the running container's label seeds v1.
+    tracker = ChangeTracker()
+    tracker.seed("payments", "v1")
+    tracker.seed("payments", "v9")  # never overrides a known version
+    change = tracker.observe(_event("start", seconds=5, version="v2"))
+    assert change is not None and (change.kind, change.detail) == ("version_change", "v1 → v2")
+    tracker.seed("payments", "v1")
+    assert tracker.version("payments") == "v2"

@@ -1,0 +1,70 @@
+{
+  "scenario": "S2",
+  "description": "traffic surge at the edge -> traffic_surge (root gateway)",
+  "match": {
+    "root_service": "gateway",
+    "category": "traffic_surge"
+  },
+  "investigate": [
+    {
+      "name": "get_metrics",
+      "input": {
+        "service": "gateway",
+        "signal": "rps",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_metrics",
+      "input": {
+        "service": "gateway",
+        "signal": "cpu_pct",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_dependencies",
+      "input": {
+        "service": "gateway"
+      }
+    }
+  ],
+  "rca": {
+    "status": "CONCLUSIVE",
+    "summary": "A sudden surge of incoming requests at gateway is saturating it; latency rises across the request path because there is not enough capacity.",
+    "hypotheses": [
+      {
+        "root_service": "gateway",
+        "category": "traffic_surge",
+        "explanation": "Requests per second at gateway jumped far above the normal baseline with no recent deploy or crash. CPU rose with the load and p95 latency followed, so the system is under-provisioned for this traffic. Scaling out gateway adds capacity.",
+        "evidence_ids": [
+          "$EV0",
+          "$EV1",
+          "$EV2"
+        ],
+        "claims": [
+          {
+            "text": "gateway request rate jumped well above its baseline",
+            "evidence_id": "$EV0",
+            "entity": "gateway",
+            "value": null
+          },
+          {
+            "text": "gateway CPU usage rose together with the request rate",
+            "evidence_id": "$EV1",
+            "entity": "gateway",
+            "value": null
+          },
+          {
+            "text": "gateway latency increased during the surge",
+            "evidence_id": "$EV2",
+            "entity": "gateway",
+            "value": null
+          }
+        ],
+        "llm_confidence": 0.84
+      }
+    ],
+    "missing_information": []
+  }
+}

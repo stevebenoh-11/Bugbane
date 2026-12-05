@@ -9,13 +9,15 @@ docs/API.md exactly (`AnomalyOut`, `IncidentSummary`, `IncidentDetail`).
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import datetime
 from typing import Any, Final, Literal, cast
 
 from pydantic import BaseModel, Field
-from sqlalchemy import ColumnElement, Select, func, select, update
+from sqlalchemy import ColumnElement, Select, delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from sentinel_brain.agents.state_machine import check_transition
@@ -31,16 +33,41 @@ from sentinel_brain.correlation.model import (
 from sentinel_brain.db.models import (
     TIMELINE_KINDS,
     TIMELINE_MESSAGE_LEN,
+    TRACE_AGENTS,
+    TRACE_STEP_LEN,
+    AgentTrace,
     Anomaly,
+    Evidence,
     Incident,
     IncidentAnomaly,
     IncidentEvent,
+    LLMCall,
 )
+from sentinel_brain.db.models import Hypothesis as HypothesisRow
 from sentinel_brain.detection.model import AnomalyCandidate, AnomalyKind, DetectorName, Severity
+from sentinel_brain.investigation.model import (
+    QUARANTINE_TEXT,
+    Diagnosis,
+    EvidenceDraft,
+    EvidenceItem,
+    EvidenceKind,
+    ScoredHypothesis,
+    TraceStep,
+    evidence_ref,
+)
+from sentinel_brain.investigation.sanitize import fill_quarantine_ref
+from sentinel_brain.llm.gateway import LLMCallRecord
 
 ANOMALY_PREFIX: Final = "AN"
 INCIDENT_PREFIX: Final = "INC"
+EVIDENCE_PREFIX: Final = "EV"
+HYPOTHESIS_PREFIX: Final = "HYP"
 TITLE_LEN: Final = 255
+SERVICE_LEN: Final = 63
+SOURCE_LEN: Final = 512
+SHORT_LEN: Final = 64
+TRACE_SEQ_RETRIES: Final = 5
+_EV_REF: Final = re.compile(r"^EV-(\d+)$", re.IGNORECASE)
 
 IncidentSort = Literal["priority", "opened_at"]
 
@@ -121,6 +148,22 @@ class RootCandidateOut(BaseModel):
     rank: int
     score: float
     reasons: list[str]
+
+
+class TraceItem(BaseModel):
+    """One `GET /api/incidents/{id}/trace` item (also the `agent.trace` WebSocket data)."""
+
+    seq: int
+    ts: str
+    agent: str
+    step: str
+    input_summary: str
+    output_summary: str
+    duration_ms: float
+    model: str | None
+    tokens_in: int
+    tokens_out: int
+    ok: bool
 
 
 def _no_feedback() -> dict[str, Any]:
@@ -281,6 +324,98 @@ def _priority_order(stmt: Select[Incident]) -> Select[Incident]:
 
 def _active() -> ColumnElement[bool]:
     return Incident.state.not_in(sorted(TERMINAL_STATES))
+
+
+def _evidence_item(row: Evidence) -> EvidenceItem:
+    return EvidenceItem(
+        id=row.id,
+        kind=cast(EvidenceKind, row.kind),
+        source=row.source,
+        summary=row.summary,
+        payload=dict(row.payload or {}),
+        captured_at=row.captured_at,
+        quarantined=row.quarantined,
+        service=row.service,
+    )
+
+
+def _evidence_out(row: Evidence) -> dict[str, Any]:
+    return {
+        "id": format_id(EVIDENCE_PREFIX, row.id),
+        "kind": row.kind,
+        "source": row.source,
+        "summary": row.summary,
+        "payload": dict(row.payload or {}),
+        "captured_at": iso_z(row.captured_at),
+        "quarantined": row.quarantined,
+    }
+
+
+def _ref_id(ref: str) -> int | None:
+    m = _EV_REF.fullmatch(ref.strip())
+    return int(m.group(1)) if m else None
+
+
+def _hypothesis_row(incident_id: int, h: ScoredHypothesis) -> HypothesisRow:
+    return HypothesisRow(
+        incident_id=incident_id,
+        rank=h.rank,
+        root_service=h.root_service[:SERVICE_LEN],
+        category=h.category,
+        explanation=h.explanation,
+        evidence_ids=[n for r in h.evidence_ids if (n := _ref_id(r)) is not None],
+        claims=[
+            {
+                "text": c.text,
+                "evidence_id": c.evidence_id,
+                "entity": c.entity,
+                "value": c.value,
+                "verified": c.verified,
+                "reason": c.reason,
+            }
+            for c in h.claims
+        ],
+        llm_confidence=h.llm_confidence,
+        grounding_score=h.grounding_score,
+        heuristic_agreement=h.heuristic_agreement,
+        kb_match=h.kb_match,
+        final_confidence=h.final_confidence,
+        status=h.status,
+    )
+
+
+def _hypothesis_out(row: HypothesisRow) -> dict[str, Any]:
+    return {
+        "id": format_id(HYPOTHESIS_PREFIX, row.id),
+        "rank": row.rank,
+        "root_service": row.root_service,
+        "category": row.category,
+        "explanation": row.explanation,
+        "evidence_ids": [evidence_ref(n) for n in row.evidence_ids or []],
+        "claims": [dict(c) for c in row.claims or []],
+        "llm_confidence": row.llm_confidence,
+        "grounding_score": row.grounding_score,
+        "heuristic_agreement": row.heuristic_agreement,
+        "kb_match": row.kb_match,
+        "final_confidence": row.final_confidence,
+        "status": row.status,
+    }
+
+
+def _trace_out(row: AgentTrace) -> TraceItem:
+    return TraceItem(
+        seq=row.seq,
+        ts=iso_z(row.ts),
+        agent=row.agent,
+        step=row.step,
+        input_summary=row.input_summary,
+        output_summary=row.output_summary,
+        duration_ms=round(row.duration_ms, 1),
+        model=row.model,
+        tokens_in=row.tokens_in,
+        tokens_out=row.tokens_out,
+        ok=row.ok,
+    )
 
 
 # --- repository --------------------------------------------------------------------------------
@@ -490,6 +625,14 @@ class IncidentRepo:
             )
             anomalies = (await self._linked_anomalies(session, [incident_id])).get(incident_id, [])
             links = await self._incident_of(session, [an.id for an in anomalies])
+            evidence = await self._evidence_rows(session, incident_id)
+            hypotheses = list(
+                await session.scalars(
+                    select(HypothesisRow)
+                    .where(HypothesisRow.incident_id == incident_id)
+                    .order_by(HypothesisRow.rank, HypothesisRow.id)
+                )
+            )
         return IncidentDetail(
             **_summary_fields(row),
             timeline=[
@@ -500,7 +643,10 @@ class IncidentRepo:
                 RootCandidateOut.model_validate(rc) for rc in (row.root_candidates or [])
             ],
             anomalies=[_anomaly_out(an, links.get(an.id)) for an in anomalies],
+            evidence=[_evidence_out(e) for e in evidence],
+            hypotheses=[_hypothesis_out(h) for h in hypotheses],
             rca_status=row.rca_status,
+            missing_information=list(row.missing_information or []),
             feedback=row.feedback if row.feedback is not None else _no_feedback(),
         )
 
@@ -585,7 +731,188 @@ class IncidentRepo:
             )
         return None
 
+    # ---- investigation (Phase 4) ----
+
+    async def anomaly_explanations(self, incident_id: int) -> dict[int, str]:
+        """anomaly id -> detector explanation sentence, for the incident's linked anomalies."""
+        async with self._sm() as session:
+            await self._incident(session, incident_id)
+            linked = (await self._linked_anomalies(session, [incident_id])).get(incident_id, [])
+        return {an.id: _explanation_text(an) for an in linked}
+
+    async def add_evidence(
+        self,
+        incident_id: int,
+        drafts: Sequence[EvidenceDraft],
+        *,
+        captured_at: datetime | None = None,
+    ) -> list[EvidenceItem]:
+        """Store evidence (input order kept; `EvidenceSink`). The sanitizer already replaced
+        suspicious text by the `QUARANTINE_TEXT` placeholder; here it gets the stored id
+        (`[QUARANTINED: ..., id EV-0031]`). Quarantined evidence sets the incident's
+        `security_flag`."""
+        if not drafts:
+            return []
+        async with self._sm() as session, session.begin():
+            incident = await self._incident(session, incident_id)
+            rows: list[Evidence] = []
+            for d in drafts:
+                row = Evidence(
+                    incident_id=incident_id,
+                    kind=d.kind,
+                    source=d.source[:SOURCE_LEN],
+                    summary=d.summary,
+                    payload=dict(d.payload),
+                    quarantined=d.quarantined,
+                    service=d.service[:SERVICE_LEN] if d.service else None,
+                )
+                if captured_at is not None:
+                    row.captured_at = captured_at
+                session.add(row)
+                rows.append(row)
+            await session.flush()
+            for row in rows:
+                ref = evidence_ref(row.id)
+                row.payload = fill_quarantine_ref(row.payload, ref)
+                if row.summary == QUARANTINE_TEXT:
+                    row.summary = QUARANTINE_TEXT.format(ref=ref)
+                if row.quarantined:
+                    incident.security_flag = True
+            await session.flush()
+            return [_evidence_item(r) for r in rows]
+
+    async def list_evidence(self, incident_id: int) -> list[EvidenceItem]:
+        async with self._sm() as session:
+            await self._incident(session, incident_id)
+            return [_evidence_item(r) for r in await self._evidence_rows(session, incident_id)]
+
+    async def save_diagnosis(self, incident_id: int, d: Diagnosis) -> list[int]:
+        """Replace the incident's hypotheses with `d`'s and store the RCA outcome. Root service,
+        category and confidence come from the best accepted hypothesis (unchanged when none is
+        accepted). Token/cost totals are NOT touched: `record_llm_call` counts every call.
+        Returns the new hypothesis ids in rank order."""
+        async with self._sm() as session, session.begin():
+            row = await self._incident(session, incident_id, for_update=True)
+            await session.execute(
+                delete(HypothesisRow).where(HypothesisRow.incident_id == incident_id)
+            )
+            hyps = [_hypothesis_row(incident_id, h) for h in d.hypotheses]
+            session.add_all(hyps)
+            await session.flush()
+            top = next((h for h in d.hypotheses if h.status == "accepted"), None)
+            if top is not None:
+                row.root_service = top.root_service[:SERVICE_LEN]
+                row.category = top.category
+                row.confidence = top.final_confidence
+            row.rca_status = d.rca_status
+            row.rca_summary = d.summary
+            row.missing_information = list(d.missing_information)
+            row.degraded_mode = d.degraded_mode
+            row.degraded_reason = d.degraded_reason[:SHORT_LEN] if d.degraded_reason else None
+            quarantined = await session.scalar(
+                select(func.count(Evidence.id)).where(
+                    Evidence.incident_id == incident_id, Evidence.quarantined.is_(True)
+                )
+            )
+            if quarantined:
+                row.security_flag = True
+            return [h.id for h in hyps]
+
+    async def add_trace(self, incident_id: int, step: TraceStep, ts: datetime) -> dict[str, Any]:
+        """Append one trace step (`seq` = next number for the incident); returns the API item."""
+        if step.agent not in TRACE_AGENTS:
+            raise ValueError(f"unknown trace agent {step.agent!r}")
+        for attempt in range(TRACE_SEQ_RETRIES):
+            try:
+                async with self._sm() as session, session.begin():
+                    await self._incident(session, incident_id)
+                    last = await session.scalar(
+                        select(func.max(AgentTrace.seq)).where(
+                            AgentTrace.incident_id == incident_id
+                        )
+                    )
+                    row = AgentTrace(
+                        incident_id=incident_id,
+                        seq=(last or 0) + 1,
+                        ts=ts,
+                        agent=step.agent,
+                        step=step.step[:TRACE_STEP_LEN],
+                        input_summary=step.input_summary,
+                        output_summary=step.output_summary,
+                        duration_ms=float(_finite(step.duration_ms) or 0.0),
+                        model=step.model[:SHORT_LEN] if step.model else None,
+                        tokens_in=step.tokens_in,
+                        tokens_out=step.tokens_out,
+                        ok=step.ok,
+                    )
+                    session.add(row)
+                    await session.flush()
+                    return _trace_out(row).model_dump()
+            except IntegrityError:  # a concurrent step took the same seq
+                if attempt == TRACE_SEQ_RETRIES - 1:
+                    raise
+        raise AssertionError("unreachable")
+
+    async def list_trace(
+        self, incident_id: int, *, limit: int = 50, offset: int = 0
+    ) -> tuple[list[dict[str, Any]], int]:
+        """API trace items (same shape as `add_trace` returns), oldest first (by `seq`).
+        NotFoundError for an unknown incident."""
+        async with self._sm() as session:
+            await self._incident(session, incident_id)
+            cond = AgentTrace.incident_id == incident_id
+            total = await session.scalar(select(func.count(AgentTrace.id)).where(cond)) or 0
+            rows = list(
+                await session.scalars(
+                    select(AgentTrace)
+                    .where(cond)
+                    .order_by(AgentTrace.seq)
+                    .limit(limit)
+                    .offset(offset)
+                )
+            )
+        return [_trace_out(r).model_dump() for r in rows], total
+
+    async def record_llm_call(self, rec: LLMCallRecord, ts: datetime) -> None:
+        """One `llm_calls` row; adds its tokens and cost to the incident (if it still exists)."""
+        async with self._sm() as session, session.begin():
+            incident_id = rec.incident_id
+            if incident_id is not None and await session.get(Incident, incident_id) is None:
+                incident_id = None
+            session.add(
+                LLMCall(
+                    incident_id=incident_id,
+                    agent=rec.agent[:32],
+                    model=rec.model[:SHORT_LEN],
+                    prompt_version=rec.prompt_version[:SHORT_LEN],
+                    input_tokens=rec.input_tokens,
+                    output_tokens=rec.output_tokens,
+                    cost_usd=rec.cost_usd,
+                    latency_ms=rec.latency_ms,
+                    ok=rec.ok,
+                    error=rec.error,
+                    created_at=ts,
+                )
+            )
+            if incident_id is not None:
+                await session.execute(
+                    update(Incident)
+                    .where(Incident.id == incident_id)
+                    .values(
+                        tokens_used=Incident.tokens_used + rec.input_tokens + rec.output_tokens,
+                        llm_cost_usd=Incident.llm_cost_usd + rec.cost_usd,
+                    )
+                )
+
     # ---- helpers ----
+
+    @staticmethod
+    async def _evidence_rows(session: AsyncSession, incident_id: int) -> list[Evidence]:
+        return list(
+            await session.scalars(
+                select(Evidence).where(Evidence.incident_id == incident_id).order_by(Evidence.id)
+            )
+        )
 
     @staticmethod
     async def _anomaly(session: AsyncSession, anomaly_id: int) -> Anomaly:
@@ -665,4 +992,5 @@ __all__ = [
     "NotFoundError",
     "RootCandidateOut",
     "TimelineItem",
+    "TraceItem",
 ]

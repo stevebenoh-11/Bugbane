@@ -1,0 +1,42 @@
+# LLM layer configuration (BUILD_PLAN 8.10). Loaded by sentinel_brain/llm/factory.py at startup
+# (LLM_CONFIG overrides the path; mounted at /app/config in the brain container). If this file is
+# missing the brain uses the same values built into the code.
+#
+# Which provider and which models are used is NOT set here: that comes from .env
+# (LLM_PROVIDER, LLM_MODEL_RCA, LLM_MODEL_FAST, LLM_DAILY_BUDGET_USD, ANTHROPIC_API_KEY).
+
+# USD per million tokens, per model id (Anthropic first-party rates as of 2026-11).
+#   input       - uncached input tokens
+#   output      - output tokens (thinking included)
+#   cache_read  - input tokens served from the prompt cache
+#   cache_write - input tokens written to the prompt cache (5-minute TTL rate)
+# A model missing from this table is priced like the most expensive one listed, so the daily
+# budget never under-counts. Exception: with LLM_PROVIDER=ollama, unlisted (local) models cost 0.
+prices:
+  claude-sonnet-5-5: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50}
+  claude-haiku-5-5: {input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125}
+  claude-opus-5-5: {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}
+  # Target of the server-side refusal fallback for Sonnet 5.5 (billed at its own rates).
+  claude-sonnet-5: {input: 2.00, output: 10.00, cache_read: 0.20, cache_write: 2.50}
+  # Local Ollama models are free (listed so the dashboard shows $0 explicitly).
+  llama3.1:8b: {input: 0, output: 0, cache_read: 0, cache_write: 0}
+  qwen2.5:7b: {input: 0, output: 0, cache_read: 0, cache_write: 0}
+
+# Anthropic `output_config.effort` for every call: low | medium | high | xhigh | max.
+# medium is the recommended start for multistep tool use; lower it to cut latency and tokens.
+effort: medium
+
+# Send the server-side refusal fallback (`fallbacks: "default"`, beta
+# server-side-fallback-2026-07-01) on Sonnet/Opus requests. Never sent to Haiku (no fallback there).
+refusal_fallback: true
+
+# Per-request timeouts in seconds (the SDK's own 2 retries with backoff run inside each call).
+timeouts:
+  rca_timeout_s: 60        # Diagnoser structured-output RCA call
+  tool_turn_timeout_s: 30  # one Investigator tool-use turn
+
+# Circuit breaker: after `failure_threshold` consecutive failed calls the gateway stops calling the
+# provider for `open_s` seconds (degraded mode, deterministic RCA), then allows one trial call.
+circuit:
+  failure_threshold: 3
+  open_s: 60

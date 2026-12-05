@@ -56,6 +56,20 @@ async def test_health_degraded_when_a_collector_is_down() -> None:
 
 
 @pytest.mark.unit
+async def test_health_reports_llm_and_degraded_mode() -> None:
+    app = create_app(_settings())
+    state: AppState = app.state.sentinel
+    state.llm_status = lambda: "disabled"
+    state.degraded_mode = lambda: True
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        body = (await client.get("/api/health")).json()
+    assert body["components"]["llm"] == "disabled"
+    assert body["degraded_mode"] is True
+    assert body["status"] == "ok"  # a disabled LLM does not degrade the control plane
+
+
+@pytest.mark.unit
 async def test_health_collectors_disabled() -> None:
     transport = httpx.ASGITransport(app=create_app(_settings()))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

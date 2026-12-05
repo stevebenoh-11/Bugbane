@@ -59,6 +59,13 @@ class ChangeTracker:
             return self._add(event.ts, service, "oom", "out of memory")
         return self._add(event.ts, service, "restart", "restarted")
 
+    def seed(self, service: str, version: str | None) -> None:
+        """Remember the version a running container already had (e.g. after a brain restart), so
+        the next start of a different version is reported as a `version_change`. Never overrides
+        a version learned from events."""
+        if version and service not in self._versions:
+            self._versions[service] = version
+
     def record_deploy(self, ts: datetime, service: str, version: str) -> ChangeEvent:
         """A deploy/rollback performed by Sentinel (Phase 5). Remembers `version` so the container
         start it causes is reported as a plain `start`, not a second version change."""

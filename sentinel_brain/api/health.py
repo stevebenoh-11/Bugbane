@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Literal, cast
 
 from fastapi import APIRouter, Request
@@ -10,6 +11,8 @@ from pydantic import BaseModel
 from sentinel_brain import __version__
 from sentinel_brain.api.state import AppState, baseline_progress
 from sentinel_brain.db.session import ping
+
+log = logging.getLogger(__name__)
 
 OverallStatus = Literal["ok", "degraded", "down"]
 ComponentStatus = Literal["ok", "degraded", "down", "disabled", "unknown"]
@@ -26,11 +29,34 @@ class HealthResponse(BaseModel):
     status: OverallStatus
     version: str
     components: dict[str, ComponentStatus]
+    degraded_mode: bool = False
     baseline: Baseline | None = None
 
 
 def as_component(value: str | None) -> ComponentStatus:
     return cast(ComponentStatus, value) if value in _RANK else "unknown"
+
+
+def llm_component(state: AppState) -> ComponentStatus:
+    """`ok` | `degraded` (circuit open / budget spent) | `disabled` (`LLM_PROVIDER=none`);
+    `unknown` before the gateway is wired or when it cannot report."""
+    if state.llm_status is None:
+        return "unknown"
+    try:
+        return as_component(state.llm_status())
+    except Exception:
+        log.exception("llm status callback failed")
+        return "unknown"
+
+
+def degraded_mode(state: AppState) -> bool:
+    if state.degraded_mode is None:
+        return False
+    try:
+        return bool(state.degraded_mode())
+    except Exception:
+        log.exception("degraded_mode callback failed")
+        return False
 
 
 def worst(*values: ComponentStatus) -> ComponentStatus:
@@ -49,6 +75,7 @@ router = APIRouter(prefix="/api", tags=["health"])
 async def get_health(request: Request) -> HealthResponse:
     components: dict[str, ComponentStatus] = {"brain": "ok"}
     baseline: Baseline | None = None
+    degraded = False
     state = getattr(request.app.state, "sentinel", None)
     if isinstance(state, AppState):
         engine = getattr(getattr(request.app.state, "runtime", None), "engine", None)
@@ -66,8 +93,14 @@ async def get_health(request: Request) -> HealthResponse:
             )
         else:
             components["prometheus"] = components["collectors"] = "disabled"
+        components["llm"] = llm_component(state)
+        degraded = degraded_mode(state)
         phase, progress = baseline_progress(state)
         baseline = Baseline(state=phase, progress=progress)
     return HealthResponse(
-        status=overall(components), version=__version__, components=components, baseline=baseline
+        status=overall(components),
+        version=__version__,
+        components=components,
+        degraded_mode=degraded,
+        baseline=baseline,
     )

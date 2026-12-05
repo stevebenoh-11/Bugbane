@@ -46,6 +46,11 @@ class AppState:
     # blast radius of the highest-priority active incident (GET /api/services, GET /api/graph).
     open_incident_by_service: dict[str, str] = field(default_factory=dict)
     blast_radius: BlastRadius | None = None
+    # Phase 4, wired by the investigation agent (GET /api/health): the LLM gateway status
+    # (`ok` | `degraded` | `disabled`; None -> `unknown`) and whether RCA currently runs on the
+    # deterministic fallback (None -> false).
+    llm_status: Callable[[], str] | None = None
+    degraded_mode: Callable[[], bool] | None = None
 
 
 def require_repo(state: AppState) -> IncidentRepo:

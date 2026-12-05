@@ -14,6 +14,12 @@ added. Exact versions are pinned in `*/requirements.lock`, `requirements-dev.loc
 | API | Use | Added in |
 |---|---|---|
 | Anthropic Claude API (`claude-sonnet-5-5`, `claude-haiku-5-5` by default) | RCA, planning, log summaries, reports | Phase 4 (configured from Phase 0) |
+| Ollama (optional, local models) | Alternative LLM provider (`LLM_PROVIDER=ollama`) | Phase 4 |
+
+Safeguards around the model (Phase 4): telemetry is sanitized and wrapped as untrusted data, the model
+only has read-only tools (≤ 8 calls, 90 s), every claim is checked by a deterministic Grounding
+Verifier, a circuit breaker and a daily budget switch to a deterministic fallback, and the RCA itself
+never executes anything.
 
 ## Python (backend)
 | Package | Use | Licence |
@@ -35,6 +41,7 @@ added. Exact versions are pinned in `*/requirements.lock`, `requirements-dev.loc
 | Drain3 (+ its pins cachetools, jsonpickle) | Log template mining (Phase 2) | MIT / MIT / BSD-3-Clause |
 | aiosqlite | SQLite driver for DB tests (Phase 2, dev only) | MIT |
 | websockets | WebSocket server (via uvicorn[standard]) and the Phase 2 acceptance client | BSD-3-Clause |
+| anthropic (Anthropic Python SDK, + httpx2) | Claude API client for the Investigator and Diagnoser (Phase 4) | MIT |
 
 ## Frontend (dashboard)
 | Package | Use | Licence |

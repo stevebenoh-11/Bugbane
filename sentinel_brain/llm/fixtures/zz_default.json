@@ -1,0 +1,58 @@
+{
+  "scenario": "default",
+  "description": "fallback for any other candidate: echoes the deterministic candidate",
+  "match": {
+    "default": true
+  },
+  "investigate": [
+    {
+      "name": "get_logs",
+      "input": {
+        "service": "$SERVICE",
+        "window_s": 300,
+        "level": "ERROR",
+        "template_id": null
+      }
+    },
+    {
+      "name": "get_events",
+      "input": {
+        "service": "$SERVICE",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_dependencies",
+      "input": {
+        "service": "$SERVICE"
+      }
+    }
+  ],
+  "rca": {
+    "status": "INCONCLUSIVE",
+    "summary": "The evidence points at $SERVICE ($CATEGORY) but is not conclusive; more investigation is recommended before acting.",
+    "hypotheses": [
+      {
+        "root_service": "$SERVICE",
+        "category": "$CATEGORY",
+        "explanation": "$SERVICE shows the earliest anomaly among the affected services, which matches the deterministic candidate, but the collected evidence does not show a clear trigger.",
+        "evidence_ids": [
+          "$EV0",
+          "$EV1"
+        ],
+        "claims": [
+          {
+            "text": "$SERVICE shows the earliest anomaly in this incident",
+            "evidence_id": "$EV0",
+            "entity": "$SERVICE",
+            "value": null
+          }
+        ],
+        "llm_confidence": 0.5
+      }
+    ],
+    "missing_information": [
+      "a clear trigger (deploy, crash, load change) for $SERVICE"
+    ]
+  }
+}

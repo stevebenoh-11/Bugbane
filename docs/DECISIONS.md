@@ -268,3 +268,27 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   brain process (its in-memory detector state is gone); full mid-incident resume is Phase 11.
 - **Reason:** API.md's detail view needs an ordered timeline; stale open anomalies would block
   self-resolution and duplicate on the next detection.
+
+## D-042 Self-resolution after diagnosis; INCONCLUSIVE stays DIAGNOSED (Phase 4)
+- **Choice:** the state machine also allows `DIAGNOSED → RESOLVED`, and the Monitor self-resolves
+  `OPEN`, `INVESTIGATING` and `DIAGNOSED` incidents whose anomalies have been closed for 120 s
+  (nothing has been executed in those states). An `INCONCLUSIVE` RCA moves the incident to
+  `DIAGNOSED` with an `escalated` timeline entry ("escalated to on-call, no automatic action") instead
+  of the terminal `ESCALATED` state; Phase 5's policy never auto-acts on an INCONCLUSIVE RCA.
+- **Reason:** from Phase 4 every incident is diagnosed within a minute, so without this a chaos reset
+  would leave it open forever; a terminal ESCALATED state would make later anomalies open duplicate
+  incidents instead of joining the one a human is already looking at.
+
+## D-043 Investigation starts 20 s after the incident opens (Phase 4)
+- **Choice:** the Investigation agent waits 20 s (4 ticks) after `incident.created` before
+  pre-collecting evidence; at most 2 investigations run at once; one investigation per incident.
+- **Reason:** cascade anomalies (S5: inventory → orders → gateway) join over a few ticks; diagnosing
+  the first anomaly alone would miss the dependency chain. 20 s keeps MTTD + RCA well under 2 min.
+
+## D-044 LLM provider defaults and missing credentials (Phase 4)
+- **Choice:** `LLM_PROVIDER` defaults to `none` in code (`.env.example` sets `anthropic`). With
+  `anthropic` but no `ANTHROPIC_API_KEY`, the gateway starts disabled (warning logged, no secret) and
+  every RCA uses the deterministic fallback with `degraded_mode=true`. `broken` simulates a provider
+  outage (circuit breaker demo). The Anthropic SDK's own retries (2, with backoff) are the spec's
+  retries; the circuit breaker sits on top.
+- **Reason:** the system must work end to end without a key (judges, CI) and never crash on one.

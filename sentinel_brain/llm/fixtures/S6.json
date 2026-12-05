@@ -1,0 +1,73 @@
+{
+  "scenario": "S6",
+  "description": "orders DB connection pool exhaustion -> db_issue (root orders)",
+  "match": {
+    "root_service": "orders",
+    "category": "db_issue"
+  },
+  "investigate": [
+    {
+      "name": "get_metrics",
+      "input": {
+        "service": "orders",
+        "signal": "db_pool_in_use",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_logs",
+      "input": {
+        "service": "orders",
+        "window_s": 300,
+        "level": "ERROR",
+        "template_id": null
+      }
+    },
+    {
+      "name": "get_dependencies",
+      "input": {
+        "service": "orders"
+      }
+    }
+  ],
+  "rca": {
+    "status": "CONCLUSIVE",
+    "summary": "orders has exhausted its database connection pool: requests queue waiting for a connection and time out, while shop-db itself is healthy.",
+    "hypotheses": [
+      {
+        "root_service": "orders",
+        "category": "db_issue",
+        "explanation": "The number of DB connections orders has in use is pinned at the pool maximum and its logs show timeouts waiting for a connection. shop-db shows no anomaly, so the bottleneck is the orders pool (connections held too long), not the database.",
+        "evidence_ids": [
+          "$EV0",
+          "$EV1",
+          "$EV2"
+        ],
+        "claims": [
+          {
+            "text": "orders database connection pool is saturated",
+            "evidence_id": "$EV0",
+            "entity": "orders",
+            "value": null
+          },
+          {
+            "text": "orders logs show timeouts acquiring a database connection",
+            "evidence_id": "$EV1",
+            "entity": "orders",
+            "value": null
+          },
+          {
+            "text": "orders latency rose while the pool was saturated",
+            "evidence_id": "$EV2",
+            "entity": "orders",
+            "value": null
+          }
+        ],
+        "llm_confidence": 0.83
+      }
+    ],
+    "missing_information": [
+      "which orders code path holds connections"
+    ]
+  }
+}

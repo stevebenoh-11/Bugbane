@@ -20,14 +20,20 @@ annotated-types==0.8.0
     #   -c sentinel_brain/requirements.lock
     #   -c sentinel_executor/requirements.lock
     #   pydantic
+anthropic==2.17.0
+    # via
+    #   -c sentinel_brain/requirements.lock
+    #   -r sentinel_brain/requirements.in
 anyio==4.16.0
     # via
     #   -c demo-app/loadgen/requirements.lock
     #   -c demo-app/service/requirements.lock
     #   -c sentinel_brain/requirements.lock
     #   -c sentinel_executor/requirements.lock
+    #   anthropic
     #   fastapi
     #   httpx
+    #   httpx2
     #   starlette
     #   watchfiles
 ast-serialize==0.13.1
@@ -61,6 +67,10 @@ click==8.5.1
     #   uvicorn
 coverage==7.18.0
     # via pytest-cov
+docstring-parser==0.18.0
+    # via
+    #   -c sentinel_brain/requirements.lock
+    #   anthropic
 drain3==0.9.11
     # via
     #   -c sentinel_brain/requirements.lock
@@ -86,6 +96,7 @@ h11==0.16.0
     #   -c sentinel_brain/requirements.lock
     #   -c sentinel_executor/requirements.lock
     #   httpcore
+    #   httpcore2
     #   uvicorn
 httpcore==1.0.9
     # via
@@ -93,6 +104,10 @@ httpcore==1.0.9
     #   -c demo-app/service/requirements.lock
     #   -c sentinel_brain/requirements.lock
     #   httpx
+httpcore2==2.18.0
+    # via
+    #   -c sentinel_brain/requirements.lock
+    #   httpx2
 httptools==0.9.0
     # via
     #   -c demo-app/loadgen/requirements.lock
@@ -108,6 +123,10 @@ httpx==0.29.0
     #   -r demo-app/loadgen/requirements.in
     #   -r demo-app/service/requirements.in
     #   -r sentinel_brain/requirements.in
+httpx2==2.18.0
+    # via
+    #   -c sentinel_brain/requirements.lock
+    #   anthropic
 idna==3.21
     # via
     #   -c demo-app/loadgen/requirements.lock
@@ -116,8 +135,13 @@ idna==3.21
     #   -c sentinel_executor/requirements.lock
     #   anyio
     #   httpx
+    #   httpx2
 iniconfig==2.3.1
     # via pytest
+jiter==0.19.0
+    # via
+    #   -c sentinel_brain/requirements.lock
+    #   anthropic
 jsonpickle==1.5.1
     # via
     #   -c sentinel_brain/requirements.lock
@@ -144,6 +168,7 @@ opentelemetry-api==1.46.1
     #   -c demo-app/service/requirements.lock
     #   -c sentinel_brain/requirements.lock
     #   -c sentinel_executor/requirements.lock
+    #   anthropic
     #   fastapi
 packaging==26.4
     # via pytest
@@ -167,6 +192,7 @@ pydantic==2.14.4
     #   -r demo-app/service/requirements.in
     #   -r sentinel_brain/requirements.in
     #   -r sentinel_executor/requirements.in
+    #   anthropic
     #   fastapi
 pydantic-core==2.50.5
     # via
@@ -207,6 +233,10 @@ redis==8.2.0
     #   -r demo-app/service/requirements.in
 ruff==0.17.6
     # via -r requirements-dev.in
+sniffio==1.3.1
+    # via
+    #   -c sentinel_brain/requirements.lock
+    #   anthropic
 sqlalchemy==2.1.10
     # via
     #   -c sentinel_brain/requirements.lock
@@ -219,6 +249,11 @@ starlette==1.10.0
     #   -c sentinel_brain/requirements.lock
     #   -c sentinel_executor/requirements.lock
     #   fastapi
+truststore==0.10.5
+    # via
+    #   -c sentinel_brain/requirements.lock
+    #   httpcore2
+    #   httpx2
 types-pyyaml==6.0.12.20261122
     # via -r requirements-dev.in
 typing-extensions==4.16.0
@@ -228,9 +263,11 @@ typing-extensions==4.16.0
     #   -c sentinel_brain/requirements.lock
     #   -c sentinel_executor/requirements.lock
     #   alembic
+    #   anthropic
     #   anyio
     #   asyncpg-stubs
     #   fastapi
+    #   httpx2
     #   mypy
     #   opentelemetry-api
     #   pydantic

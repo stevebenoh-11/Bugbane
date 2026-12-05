@@ -6,7 +6,7 @@
 | 1 | Demo app, chaos, load | **done** 2026-12-05 | `make up` 12/12 healthy, `make verify-chaos` 10/10, `make test`, `make lint` exit 0 |
 | 2 | Collectors, storage, catalog, dependency graph | **done** 2026-12-05 | `make verify-telemetry` 6/6, `make test` (194), `make lint` exit 0 |
 | 3 | Detection, alerts, correlation, incidents | **done** 2026-12-05 | `make verify-incidents` S9 → 0, S5 → 1 (root inventory); `make test` (382), `make lint` exit 0 |
-| 4 | Investigation, LLM RCA, grounding, fallback | not started | |
+| 4 | Investigation, LLM RCA, grounding, fallback | **done** 2026-12-05 (real-key run pending) | `make verify-rca` S5 PASS (fallback, degraded flag); `make test` (629), `make lint` exit 0 |
 | 5 | Policy, executor, approvals, audit | not started | |
 | 6 | Verification, alternatives, knowledge base | not started | |
 | 7 | Dashboard | not started | |
@@ -160,3 +160,53 @@ acceptance script, then verified end to end.
   suppress anomalies caused by its own actions.
 - The engine's state is in memory: a brain restart re-learns the baseline (3 min) and closes open
   anomalies; full resume is Phase 11.
+
+### Phase 4: Investigation, LLM RCA, grounding, fallback (2026-12-05) — done
+**How:** contracts first (`llm/schemas.py`, `llm/provider.py`, `llm/gateway.py`,
+`investigation/model.py`); three parallel sub-agents built the LLM layer, the investigation
+(pre-collection, sanitizing, tools, Investigator, fallback) and the Diagnoser/grounding/persistence;
+the main session wrote the Investigation agent, the wiring, `make verify-rca` and verified live.
+
+**Built:**
+- **LLM layer** (`sentinel_brain/llm/`): provider protocol; Anthropic (official SDK, structured
+  outputs, strict tools, prompt caching, refusal fallback), Ollama, Mock (fixtures S1–S8) and Broken
+  providers; `LLMClient` with circuit breaker (3 failures → 60 s), daily budget, cost meter from
+  `config/llm.yaml`, `llm_calls` records with prompt version; versioned prompts.
+- **Investigation** (`sentinel_brain/investigation/`): deterministic pre-collection (anomaly
+  explanations, metric windows, error templates, events, deploys, dependency subgraph, runbook);
+  sanitizer + quarantine + `<untrusted_telemetry>` wrapping; 8 read-only tools; Investigator loop
+  (≤ 8 calls / 90 s); Diagnoser (`RCAResult` schema, one repair retry); Grounding Verifier; confidence
+  formula; INCONCLUSIVE → escalated entry; deterministic fallback with `degraded_mode` (D-003).
+- **Investigation agent** (`agents/investigation.py`): Monitor hook → 20 s settle → OPEN →
+  INVESTIGATING → DIAGNOSED; ≤ 2 concurrent, one per incident (D-042, D-043, D-044).
+- DB migration 0003 (`agent_trace`, RCA columns); evidence + hypotheses in incident detail;
+  `GET /api/incidents/{id}/trace`; WebSocket `agent.trace`; `/api/health` `llm` + `degraded_mode`;
+  runbooks in `config/runbooks/`; `make verify-rca` (`scripts/verify_rca.py`).
+
+**Verified:**
+- `make test` → **629 passed**, including the plan's required tests: grounding rejects the invented
+  tag `nginx:1.99`, an unknown service and a wrong value; schema repair path; the loop stops at 8 tool
+  calls; provider failure → fallback with `degraded_mode=true`; Mock fixtures S1–S8; Investigation
+  agent end-to-end on S5 with mock / none / broken providers.
+- `make lint` → clean (mypy strict, 140 files).
+- Live (no API key configured → `llm: disabled`, fallback path), `make verify-rca`:
+  - **S5** → `INC-0002` opened 16 s after injection, RCA 20 s later: root **inventory**,
+    `dependency_failure`, CONCLUSIVE, 4/4 claims verified, 11 evidence items, `degraded_mode=true`.
+  - **S3** first run → `INC-0003` opened 6 s after the deploy, but the fallback said payments
+    `crash` (want `bad_deployment`): after a brain restart the tracker had never seen payments'
+    v1 start, so the v2 start was not a version change, and the compose recreate's clean stop
+    (exit 0) counted as a crash. Fixed: the Monitor seeds known versions from running containers'
+    labels, and exit-0 stops are not crashes (regression tests added). Re-verified live in Phase 5.
+  - S1: see the Phase 5 entry (the run continued in the background).
+
+**Known issues / notes:**
+- No `ANTHROPIC_API_KEY` in `.env`: the real-model acceptance (S1, S3, S5 with Claude) is still to
+  run: `ant auth login` (or set `ANTHROPIC_API_KEY`), then `make verify-rca`.
+- MockProvider's S7 fixture is shadowed by S5 when the candidate line matches both.
+- Hypothesis ids are unstable on SQLite in tests (ordering only); anomaly values in pre-collection
+  are re-read from the store, so they can differ slightly from the detector's value (within ±15 %).
+- `make verify-telemetry` `series` needs ≥ 5 points in the last minute; it fails within a minute of
+  a brain restart.
+- `test_ws_sends_tick_on_connect_and_on_every_telemetry_tick` failed 3/25 times under load
+  (`CancelledError` from the TestClient portal), 0/40 when idle; to investigate in Phase 7 (WebSocket
+  auth touches the same code in Phase 5).

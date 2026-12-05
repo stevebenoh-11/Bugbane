@@ -41,7 +41,8 @@ _GIVE_UP: Final = frozenset({"ESCALATED", "FAILED"})
 TRANSITIONS: Final[dict[str, frozenset[str]]] = {
     "OPEN": frozenset({"INVESTIGATING", "RESOLVED"}) | _GIVE_UP,
     "INVESTIGATING": frozenset({"DIAGNOSED", "RESOLVED"}) | _GIVE_UP,
-    "DIAGNOSED": frozenset({"AWAITING_APPROVAL", "REMEDIATING"}) | _GIVE_UP,
+    # DIAGNOSED -> RESOLVED: symptoms cleared before any action was taken (D-042).
+    "DIAGNOSED": frozenset({"AWAITING_APPROVAL", "REMEDIATING", "RESOLVED"}) | _GIVE_UP,
     "AWAITING_APPROVAL": frozenset({"REMEDIATING"}) | _GIVE_UP,
     "REMEDIATING": frozenset({"VERIFYING"}) | _GIVE_UP,
     "VERIFYING": frozenset({"RESOLVED", "INVESTIGATING"}) | _GIVE_UP,

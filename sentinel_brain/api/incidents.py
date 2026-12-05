@@ -1,4 +1,5 @@
-"""GET /api/incidents and GET /api/incidents/{id} (contract in docs/API.md, Phase 3)."""
+"""GET /api/incidents, GET /api/incidents/{id} (Phase 3) and GET /api/incidents/{id}/trace
+(Phase 4); contract in docs/API.md."""
 
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from sentinel_brain.db.incident_repo import (
     IncidentSort,
     IncidentSummary,
     NotFoundError,
+    TraceItem,
 )
 
 log = logging.getLogger(__name__)
@@ -38,6 +40,11 @@ OffsetQ = Annotated[int, Query(ge=0)]
 
 class IncidentList(BaseModel):
     items: list[IncidentSummary]
+    total: int
+
+
+class TraceList(BaseModel):
+    items: list[TraceItem]
     total: int
 
 
@@ -110,3 +117,18 @@ async def get_incident(incident_id: str, app_state: StateDep) -> IncidentDetail:
     n = parse_id(INCIDENT_PREFIX, incident_id)
     with repo_errors("incident"):
         return await repo.incident_detail(n)
+
+
+@router.get("/incidents/{incident_id}/trace", response_model=TraceList)
+async def get_incident_trace(
+    incident_id: str,
+    app_state: StateDep,
+    limit: LimitQ = DEFAULT_LIMIT,
+    offset: OffsetQ = 0,
+) -> TraceList:
+    """The incident's agent steps, oldest first (`seq` ascending)."""
+    repo = require_repo(app_state)
+    n = parse_id(INCIDENT_PREFIX, incident_id)
+    with repo_errors("incident trace"):
+        items, total = await repo.list_trace(n, limit=limit, offset=offset)
+    return TraceList(items=[TraceItem.model_validate(i) for i in items], total=total)

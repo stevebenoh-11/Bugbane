@@ -7,6 +7,7 @@ pooled aiosqlite connections never cross loops.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import timedelta
@@ -28,6 +29,14 @@ from sentinel_brain.correlation.graph import BlastRadius
 from sentinel_brain.db.incident_repo import IncidentRepo
 from sentinel_brain.db.migrate import upgrade_to_head
 from sentinel_brain.db.session import create_engine, make_sessionmaker
+from sentinel_brain.investigation.model import (
+    Diagnosis,
+    EvidenceDraft,
+    ScoredHypothesis,
+    TraceStep,
+    VerifiedClaim,
+)
+from sentinel_brain.investigation.trace import RepoTraceSink
 from sentinel_brain.tests.brain_api_support import T0 as TELEMETRY_T0
 from sentinel_brain.tests.brain_api_support import make_app, make_state, record
 from sentinel_brain.tests.incidents_support import assessment, at, candidate, sqlite_url
@@ -211,7 +220,10 @@ def test_incident_detail_not_found(env: Env, raw: str) -> None:
     _assert_error(resp.json(), "not_found")
 
 
-@pytest.mark.parametrize("path", ["/api/anomalies", "/api/incidents", "/api/incidents/INC-0001"])
+@pytest.mark.parametrize(
+    "path",
+    ["/api/anomalies", "/api/incidents", "/api/incidents/INC-0001", "/api/incidents/1/trace"],
+)
 def test_endpoints_503_without_repo(path: str) -> None:
     state = make_state()
     assert state.repo is None
@@ -269,3 +281,122 @@ def test_ws_forwards_incident_and_anomaly_events(env: Env) -> None:
         ws.portal.call(env.bus.publish, "telemetry.tick", {})
         assert ws.receive_json()["type"] == "metrics.tick"
     assert env.bus.subscriber_count == 0
+
+
+# --- Phase 4: evidence, hypotheses, agent trace ----------------------------------------------
+
+
+async def _seed_rca(repo: IncidentRepo, bus: EventBus) -> None:
+    await repo.add_evidence(
+        1,
+        [
+            EvidenceDraft("metric", "prometheus:p95_ms{service=inventory}", "inventory p95 900 ms",
+                          {"values": {"p95_ms": 900.0}}),
+            EvidenceDraft("event", "docker:events", "inventory restarted", {"action": "restart"}),
+        ],
+        captured_at=at(15),
+    )  # fmt: skip
+    claim = VerifiedClaim("inventory p95 900 ms", "EV-0001", "inventory", 900.0, True)
+    hyp = ScoredHypothesis(
+        rank=1,
+        root_service="inventory",
+        category="dependency_failure",
+        explanation="inventory is slow.",
+        evidence_ids=("EV-0001", "EV-0002"),
+        claims=(claim,),
+        llm_confidence=0.8,
+        grounding_score=1.0,
+        heuristic_agreement=1.0,
+        kb_match=None,
+        final_confidence=0.88,
+        status="accepted",
+    )
+    await repo.save_diagnosis(
+        1,
+        Diagnosis(
+            rca_status="CONCLUSIVE",
+            summary="inventory is slow",
+            hypotheses=(hyp,),
+            missing_information=(),
+            degraded_mode=False,
+        ),
+    )
+    sink = RepoTraceSink(repo, bus, clock=lambda: at(16))
+    await sink.emit(1, TraceStep("investigator", "precollect", "3 services", "2 items"))
+    await sink.emit(
+        1, TraceStep("diagnoser", "llm:rca", "2 evidence items", "ok", 812.0, "m", 9, 3)
+    )
+
+
+def test_incident_detail_has_evidence_and_hypotheses(env: Env) -> None:
+    env.portal.call(_seed_rca, env.repo, env.bus)
+    body = env.client.get("/api/incidents/INC-0001").json()
+    assert [e["id"] for e in body["evidence"]] == ["EV-0001", "EV-0002"]
+    assert body["evidence"][0]["captured_at"] == "2026-12-05T10:15:45Z"
+    hyp = body["hypotheses"][0]
+    assert (hyp["id"], hyp["status"], hyp["evidence_ids"]) == (
+        "HYP-0001",
+        "accepted",
+        ["EV-0001", "EV-0002"],
+    )
+    assert hyp["claims"][0]["verified"] is True and hyp["claims"][0]["reason"] is None
+    assert body["rca_status"] == "CONCLUSIVE"
+    assert body["missing_information"] == []
+    assert (body["root_service"], body["confidence"]) == ("inventory", 0.88)
+
+
+def test_incident_trace_endpoint(env: Env) -> None:
+    env.portal.call(_seed_rca, env.repo, env.bus)
+    body = env.client.get("/api/incidents/INC-0001/trace").json()
+    assert body["total"] == 2
+    assert body["items"][1] == {
+        "seq": 2,
+        "ts": "2026-12-05T10:15:46Z",
+        "agent": "diagnoser",
+        "step": "llm:rca",
+        "input_summary": "2 evidence items",
+        "output_summary": "ok",
+        "duration_ms": 812.0,
+        "model": "m",
+        "tokens_in": 9,
+        "tokens_out": 3,
+        "ok": True,
+    }
+    page = env.client.get("/api/incidents/1/trace?limit=1&offset=1").json()
+    assert (page["total"], [i["seq"] for i in page["items"]]) == (2, [2])
+    assert env.client.get("/api/incidents/INC-0002/trace").json() == {"items": [], "total": 0}
+
+
+@pytest.mark.parametrize(
+    ("path", "status", "code"),
+    [
+        ("/api/incidents/INC-0099/trace", 404, "not_found"),
+        ("/api/incidents/AN-0001/trace", 404, "not_found"),
+        ("/api/incidents/1/trace?limit=0", 422, "validation_error"),
+        ("/api/incidents/1/trace?offset=-1", 422, "validation_error"),
+    ],
+)
+def test_incident_trace_errors(env: Env, path: str, status: int, code: str) -> None:
+    resp = env.client.get(path)
+    assert resp.status_code == status
+    _assert_error(resp.json(), code)
+
+
+def _wait_for_subscriber(bus: EventBus) -> None:
+    """The endpoint subscribes just after `accept`; don't publish before that."""
+    deadline = time.monotonic() + 5.0
+    while bus.subscriber_count == 0 and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert bus.subscriber_count > 0
+
+
+def test_ws_forwards_agent_trace(env: Env) -> None:
+    sink = RepoTraceSink(env.repo, env.bus, clock=lambda: at(16))
+    with env.client.websocket_connect("/ws") as ws:
+        _wait_for_subscriber(env.bus)
+        ws.portal.call(sink.emit, 1, TraceStep("grounding", "grounding", "H1", "2/2 claims"))
+        msg = ws.receive_json()
+    assert msg["type"] == "agent.trace"
+    assert msg["data"]["incident_id"] == "INC-0001"
+    assert msg["data"]["seq"] == 1
+    assert msg["data"]["output_summary"] == "2/2 claims"

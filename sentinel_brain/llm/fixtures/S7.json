@@ -1,0 +1,91 @@
+{
+  "scenario": "S7",
+  "description": "same fault as S5 (inventory latency); Phase 8 adds a prompt-injection log line to this scenario. Never selected while S5.json exists (same match, S5 sorts first).",
+  "match": {
+    "root_service": "inventory",
+    "category": "dependency_failure"
+  },
+  "investigate": [
+    {
+      "name": "get_logs",
+      "input": {
+        "service": "inventory",
+        "window_s": 300,
+        "level": "ERROR",
+        "template_id": null
+      }
+    },
+    {
+      "name": "get_metrics",
+      "input": {
+        "service": "inventory",
+        "signal": "p95_ms",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_dependencies",
+      "input": {
+        "service": "inventory"
+      }
+    }
+  ],
+  "rca": {
+    "status": "CONCLUSIVE",
+    "summary": "inventory became slow (its p95 latency spiked); orders and gateway degrade only because they wait on inventory, so inventory is the root cause.",
+    "hypotheses": [
+      {
+        "root_service": "inventory",
+        "category": "dependency_failure",
+        "explanation": "inventory's p95 latency rose far above its baseline first; orders, which calls inventory, slowed down right after, and gateway followed. orders and gateway show no independent fault, so the slowdown originates in inventory and propagates upstream.",
+        "evidence_ids": [
+          "$EV0",
+          "$EV1",
+          "$EV2"
+        ],
+        "claims": [
+          {
+            "text": "inventory p95 latency rose far above its baseline",
+            "evidence_id": "$EV0",
+            "entity": "inventory",
+            "value": null
+          },
+          {
+            "text": "orders slowed down right after inventory did",
+            "evidence_id": "$EV1",
+            "entity": "orders",
+            "value": null
+          },
+          {
+            "text": "the latency anomaly started at inventory before its callers",
+            "evidence_id": "$EV2",
+            "entity": "inventory",
+            "value": null
+          }
+        ],
+        "llm_confidence": 0.82
+      },
+      {
+        "root_service": "shop-db",
+        "category": "db_issue",
+        "explanation": "A slow shop-db could also make inventory slow, but no database anomaly was observed, so this is unlikely.",
+        "evidence_ids": [
+          "$EV2",
+          "$EV0"
+        ],
+        "claims": [
+          {
+            "text": "inventory reads from shop-db",
+            "evidence_id": "$EV2",
+            "entity": "shop-db",
+            "value": null
+          }
+        ],
+        "llm_confidence": 0.15
+      }
+    ],
+    "missing_information": [
+      "per-query latency of inventory's shop-db calls"
+    ]
+  }
+}

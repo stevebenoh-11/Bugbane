@@ -1,0 +1,74 @@
+{
+  "scenario": "S1",
+  "description": "orders memory leak -> resource_exhaustion (root orders)",
+  "match": {
+    "root_service": "orders",
+    "category": "resource_exhaustion"
+  },
+  "investigate": [
+    {
+      "name": "get_metrics",
+      "input": {
+        "service": "orders",
+        "signal": "mem_mb",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_events",
+      "input": {
+        "service": "orders",
+        "window_s": 600
+      }
+    },
+    {
+      "name": "get_logs",
+      "input": {
+        "service": "orders",
+        "window_s": 300,
+        "level": "ERROR",
+        "template_id": null
+      }
+    }
+  ],
+  "rca": {
+    "status": "CONCLUSIVE",
+    "summary": "orders is leaking memory: its memory use climbs steadily toward the container limit and latency/errors rise with it. Callers (gateway) degrade as a result.",
+    "hypotheses": [
+      {
+        "root_service": "orders",
+        "category": "resource_exhaustion",
+        "explanation": "Memory in the orders container grows steadily with no plateau, the signature of a leak. As it approaches its memory limit the service slows down and starts failing requests, and an out-of-memory kill is likely. A restart frees the memory; raising the memory limit buys time until the leak is fixed.",
+        "evidence_ids": [
+          "$EV0",
+          "$EV1",
+          "$EV2"
+        ],
+        "claims": [
+          {
+            "text": "orders memory usage climbs steadily over the incident window",
+            "evidence_id": "$EV0",
+            "entity": "orders",
+            "value": null
+          },
+          {
+            "text": "orders is approaching its container memory limit",
+            "evidence_id": "$EV1",
+            "entity": "orders",
+            "value": null
+          },
+          {
+            "text": "orders latency and error rate rose as memory grew",
+            "evidence_id": "$EV2",
+            "entity": "orders",
+            "value": null
+          }
+        ],
+        "llm_confidence": 0.86
+      }
+    ],
+    "missing_information": [
+      "heap profile of the orders process"
+    ]
+  }
+}

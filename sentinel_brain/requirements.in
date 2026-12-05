@@ -9,3 +9,5 @@ alembic
 asyncpg
 pyyaml
 drain3
+# Phase 4: LLM layer (Anthropic Messages API; the Ollama provider uses httpx)
+anthropic

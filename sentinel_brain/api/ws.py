@@ -1,7 +1,7 @@
 """WebSocket /ws: server -> client push of live state (contract in docs/API.md).
 
 Phase 2 sends `metrics.tick` after every internal `telemetry.tick`. Phase 3 also forwards the bus
-events `anomaly.new`, `incident.created` and `incident.updated` unchanged as
+events `anomaly.new`, `incident.created`, `incident.updated` (Phase 4: `agent.trace`) unchanged as
 `{"type", "ts", "data"}` (their publishers put the API-shaped object in `data`). Each connection
 owns one bounded bus subscription: the bus drops a slow client's oldest events, never blocks the
 publisher or other clients; queued ticks are coalesced into one.
@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 TELEMETRY_TICK: Final = "telemetry.tick"
 METRICS_TICK: Final = "metrics.tick"
 # Bus events forwarded to clients as-is (docs/API.md "WebSocket").
-FORWARDED_EVENTS: Final = ("anomaly.new", "incident.created", "incident.updated")
+FORWARDED_EVENTS: Final = ("anomaly.new", "incident.created", "incident.updated", "agent.trace")
 # Ticks are coalesced, so the queue mostly buffers bursts of anomaly/incident events.
 CLIENT_QUEUE_SIZE: Final = 64
 
@@ -124,10 +124,11 @@ async def ws_endpoint(
 ) -> None:
     # Connections are accepted without credentials for now; Phase 5 (decision D-010) validates the
     # JWT passed as the `token` query parameter here and closes with 1008 when it is invalid.
-    await websocket.accept()
+    # Subscribe before accepting, so no event published right after the handshake is missed.
     sub = state.bus.subscribe(TELEMETRY_TICK, *FORWARDED_EVENTS, maxsize=CLIENT_QUEUE_SIZE)
     tasks: list[asyncio.Task[None]] = []
     try:
+        await websocket.accept()
         data_ts = _latest_data_ts(state)
         if data_ts is not None and not await _send_tick(websocket, state, data_ts):
             return

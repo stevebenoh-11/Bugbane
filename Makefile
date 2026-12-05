@@ -10,7 +10,7 @@ DASH := dashboard
 PYPINS := --python-version 3.12
 
 .PHONY: help install lock check-node images up down reset logs ps test test-py test-ui lint lint-py \
-	    lint-ui fmt chaos verify-chaos verify-telemetry verify-incidents demo eval deploy
+	    lint-ui fmt chaos verify-chaos verify-telemetry verify-incidents verify-rca demo eval deploy
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -103,6 +103,9 @@ verify-telemetry: $(BIN)/.installed ## Phase 2 acceptance: graph, live service m
 
 verify-incidents: $(BIN)/.installed ## Phase 3 acceptance: S9 -> 0 incidents, S5 -> 1 (root inventory)
 	$(BIN)/python scripts/verify_incidents.py
+
+verify-rca: $(BIN)/.installed ## Phase 4 acceptance: S5/S3/S1 -> correct root + category (S="S5 S3" to pick)
+	$(BIN)/python scripts/verify_rca.py $(S)
 
 # ---------- later phases ----------
 eval: ## Run the evaluation harness (Phase 10)

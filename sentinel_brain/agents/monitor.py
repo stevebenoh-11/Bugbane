@@ -32,6 +32,8 @@ log = logging.getLogger("sentinel_brain.agents.monitor")
 
 # An OPEN incident whose anomalies have all been closed this long resolves itself (no action taken).
 SELF_RESOLVE_AFTER_S = 120.0
+# States that may self-resolve: nothing has been executed yet (D-040, D-042).
+SELF_RESOLVE_STATES = frozenset({"OPEN", "INVESTIGATING", "DIAGNOSED"})
 
 
 def _dump(model: Any) -> dict[str, Any]:
@@ -51,7 +53,9 @@ class MonitorAgent:
         tracker: ChangeTracker | None = None,
         clock: Callable[[], datetime] | None = None,
         self_resolve_after_s: float = SELF_RESOLVE_AFTER_S,
+        on_incident_created: Callable[[int], None] | None = None,
     ) -> None:
+        self._on_created = on_incident_created  # e.g. InvestigationAgent.schedule
         self._engine = engine
         self._repo = repo
         self._catalog = catalog
@@ -127,6 +131,11 @@ class MonitorAgent:
             self._tracker.observe(event)
         if fresh:
             self._event_cursor = max(e.ts for e in fresh)
+        # After the events: a version first seen running becomes the baseline for version changes.
+        for name in self._store.services():
+            snap = self._store.latest(name)
+            if snap is not None:
+                self._tracker.seed(name, snap.version)
 
     async def _apply(self, update: AnomalyUpdate, ts: datetime, graph: CallGraph) -> int | None:
         c = update.candidate
@@ -166,6 +175,11 @@ class MonitorAgent:
         incident = await self._repo.create_incident(assessment, [ref.id], ts, mttd)
         log.info("incident INC-%04d opened: %s", incident.id, assessment.title)
         await self._publish_incident(incident.id, "incident.created")
+        if self._on_created is not None:
+            try:
+                self._on_created(incident.id)
+            except Exception:
+                log.exception("on_incident_created hook failed for INC-%04d", incident.id)
         return None if new else incident.id  # created is published; no extra "updated"
 
     async def _reassess(
@@ -188,7 +202,7 @@ class MonitorAgent:
     async def _self_resolve_quiet(self, ts: datetime) -> set[int]:
         resolved: set[int] = set()
         for incident in await self._repo.active_incidents():
-            if incident.state != "OPEN" or not incident.anomalies:
+            if incident.state not in SELF_RESOLVE_STATES or not incident.anomalies:
                 continue
             if any(a.ended_at is None for a in incident.anomalies):
                 continue
