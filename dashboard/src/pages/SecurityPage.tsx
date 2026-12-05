@@ -18,7 +18,7 @@ const KINDS: { kind: SecurityEventKind; label: string; tone: string; help: strin
     kind: 'policy_denial',
     label: 'Policy denials',
     tone: 'tone-warn',
-    help: 'Plans the policy engine refused (e.g. rollback to a non-known-good version)',
+    help: 'Plans the policy engine refused (e.g. rollback to v0.1: not a known-good deployment)',
   },
   {
     kind: 'unknown_action',
@@ -108,8 +108,8 @@ export default function SecurityPage() {
                   <th>Service</th>
                   <th>Incident</th>
                   <th>Summary</th>
-                  <th>Matched rules</th>
-                  <th>Excerpt (sanitized)</th>
+                  <th>Matched rules / policy reasons</th>
+                  <th title="Shown to operators only; never sent to the LLM">Excerpt (sanitized)</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,7 +152,7 @@ export default function SecurityPage() {
         )}
       </Card>
 
-      <Card title="Incidents with a security flag" className="flush">
+      <Card title="Incidents with a security flag (every action needs a human approval)" className="flush">
         {flaggedIncidents.length === 0 ? (
           <Empty>No incident contains quarantined telemetry.</Empty>
         ) : (

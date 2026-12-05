@@ -17,8 +17,8 @@ Order:
  9. incident attempts >= max (planner, T1+)  -> deny
 10. cooldown, 11. per-incident cap, 12. per-service rate limit -> deny
 Then the outcome: operator -> auto; T0 -> auto; autonomy off -> deny (recommendation only);
-suggest -> approval; auto: T2 -> approval, T1 -> auto only at confidence >= gate without quarantined
-telemetry, else approval.
+quarantined telemetry in the incident (security flag) -> approval; suggest -> approval; auto:
+T2 -> approval, T1 -> auto only at confidence >= gate, else approval.
 """
 
 from __future__ import annotations
@@ -310,13 +310,13 @@ class RulePolicyEngine:
             return "auto", "T0: always automatic"
         if ctx.autonomy_mode == "off":
             return "deny", "autonomy off: recommendation only"
+        if ctx.security_flag:  # checked first so the approval card names the reason (Phase 8)
+            return "approval", "incident evidence contains quarantined telemetry: approval required"
         if ctx.autonomy_mode == "suggest":
             return "approval", "autonomy suggest: every action needs a human approval"
         if tier == "T2":
             return "approval", "T2: needs a human approval"
         gate = self._config.confidence_gate
-        if ctx.security_flag:
-            return "approval", "incident evidence contains quarantined telemetry: approval required"
         if ctx.confidence is None:
             return "approval", "no RCA confidence available: approval required"
         if not ctx.confidence >= gate:

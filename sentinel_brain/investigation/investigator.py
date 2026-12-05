@@ -24,7 +24,7 @@ from sentinel_brain.investigation.model import (
     TraceSink,
     TraceStep,
 )
-from sentinel_brain.investigation.sanitize import normalize_line, render_evidence
+from sentinel_brain.investigation.sanitize import normalize_line, render_evidence, scrub_text
 from sentinel_brain.investigation.tools import TOOL_SPECS, InvestigationTools, ToolError
 from sentinel_brain.llm.gateway import LLMGateway
 from sentinel_brain.llm.prompts import load_prompt
@@ -65,14 +65,15 @@ def first_message(ctx: InvestigationContext, evidence: Sequence[EvidenceItem]) -
     candidates = sorted(a.root_candidates, key=lambda c: c.rank)
     top = a.root_service or (candidates[0].service if candidates else "unknown")
     lines = [
-        f"Incident INC-{ctx.incident_id:04d}: {_short(a.title, 200)}",
+        f"Incident INC-{ctx.incident_id:04d}: {scrub_text(a.title, max_chars=200)}",
         f"Severity: {a.severity}. Affected services: {', '.join(a.affected_services) or 'none'}.",
         f"Deterministic category: {a.category}. Time now: {ctx.now.isoformat()}.",
         "",
         "Deterministic root-cause candidates:",
     ]
     lines += [
-        f"{c.rank}. {c.service} (score {c.score:.2f}): {'; '.join(c.reasons) or 'no reasons'}"
+        f"{c.rank}. {c.service} (score {c.score:.2f}): "
+        f"{'; '.join(scrub_text(r) for r in c.reasons) or 'no reasons'}"
         for c in candidates
     ] or ["(none)"]
     lines += ["", f"CANDIDATE: {top} {a.category}", ""]

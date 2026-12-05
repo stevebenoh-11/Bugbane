@@ -30,7 +30,7 @@ from sentinel_brain.investigation.model import (
     TraceSink,
     TraceStep,
 )
-from sentinel_brain.investigation.sanitize import render_evidence
+from sentinel_brain.investigation.sanitize import render_evidence, scrub_text
 from sentinel_brain.llm.gateway import LLMGateway
 from sentinel_brain.llm.prompts import Prompt, load_prompt
 from sentinel_brain.llm.provider import LLMError, LLMSchemaError, LLMUsage, Message
@@ -95,7 +95,7 @@ def build_user_message(
     render = render or render_evidence
     a = ctx.assessment
     lines = [
-        f"Incident INC-{ctx.incident_id:04d}: {a.title}",
+        f"Incident INC-{ctx.incident_id:04d}: {scrub_text(a.title, max_chars=200)}",
         f"Severity: {a.severity}. Deterministic category: {a.category}. "
         f"Affected services: {', '.join(a.affected_services) or 'none'}.",
         f"Time now: {ctx.now.isoformat()}",
@@ -105,7 +105,8 @@ def build_user_message(
         "Deterministic root candidates (rank, score, reasons):",
     ]
     for c in sorted(a.root_candidates, key=lambda c: c.rank):
-        lines.append(f"  {c.rank}. {c.service} ({c.score:.2f}): {'; '.join(c.reasons) or '-'}")
+        reasons = "; ".join(scrub_text(r) for r in c.reasons)
+        lines.append(f"  {c.rank}. {c.service} ({c.score:.2f}): {reasons or '-'}")
     if not a.root_candidates:
         lines.append("  (none)")
     lines += [candidate_line(ctx), "", "Investigator notes:", notes.strip() or "(none)", ""]

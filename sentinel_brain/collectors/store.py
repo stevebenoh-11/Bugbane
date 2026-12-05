@@ -24,6 +24,7 @@ from sentinel_brain.collectors.model import (
     ServiceSnapshot,
     Signal,
 )
+from sentinel_brain.safety.injection import matched_rules
 
 _HEALTH_RANK: dict[ServiceHealth, int] = {
     "down": 4,
@@ -49,6 +50,7 @@ class TelemetryStore:
         step_s: float = 5.0,
         max_events: int = 500,
         max_log_hits: int = 500,
+        max_flagged_hits: int = 100,
         stale_after_s: float | None = None,
     ) -> None:
         self.retention_s = retention_s
@@ -59,8 +61,16 @@ class TelemetryStore:
         self._prom: PromPoll | None = None
         self._docker: DockerPoll | None = None
         self._events: deque[DockerEvent] = deque(maxlen=max_events)
-        self._log_hits: deque[LogTemplateHit] = deque(maxlen=max_log_hits)
+        # Per service: a burst in one service (S5 floods gateway/orders with errors) must not evict
+        # another service's lines (S7's injected payments lines) before investigation reads them.
+        self._max_log_hits = max_log_hits
+        self._log_hits: dict[str, deque[LogTemplateHit]] = {}
         self._templates: dict[tuple[str, int], LogTemplateHit] = {}
+        # Instruction-like lines (prompt injection, D-061) are also kept apart: a service's own
+        # access logs (hundreds of lines a minute) would otherwise evict them from its buffer
+        # before the investigation's security sweep reads them.
+        self._max_flagged_hits = max_flagged_hits
+        self._flagged_hits: dict[str, deque[LogTemplateHit]] = {}
 
     # ---------- writers (collectors) ----------
     def record_prom(self, poll: PromPoll) -> None:
@@ -73,8 +83,16 @@ class TelemetryStore:
         self._events.append(event)
 
     def record_log(self, hit: LogTemplateHit) -> None:
-        self._log_hits.append(hit)
+        buf = self._log_hits.get(hit.service)
+        if buf is None:
+            buf = self._log_hits[hit.service] = deque(maxlen=self._max_log_hits)
+        buf.append(hit)
         self._templates[(hit.service, hit.template_id)] = hit
+        if matched_rules(hit.example) or matched_rules(hit.template):
+            flagged = self._flagged_hits.get(hit.service)
+            if flagged is None:
+                flagged = self._flagged_hits[hit.service] = deque(maxlen=self._max_flagged_hits)
+            flagged.append(hit)
 
     def merge(self, ts: datetime, expected: Iterable[str] = ()) -> dict[str, ServiceSnapshot]:
         """Merge the latest polls into one snapshot per service and append it to the ring buffer.
@@ -177,8 +195,15 @@ class TelemetryStore:
         return items[-limit:]
 
     def log_hits(self, limit: int = 100, service: str | None = None) -> list[LogTemplateHit]:
-        items = [h for h in self._log_hits if service is None or h.service == service]
+        """Oldest first; the newest `limit` hits of `service`, or of all services merged by time."""
+        if service is not None:
+            return list(self._log_hits.get(service, ()))[-limit:]
+        items = sorted((h for buf in self._log_hits.values() for h in buf), key=lambda h: h.ts)
         return items[-limit:]
+
+    def instruction_hits(self, service: str) -> list[LogTemplateHit]:
+        """Oldest first: the service's instruction-like log hits (kept apart from `log_hits`)."""
+        return list(self._flagged_hits.get(service, ()))
 
     def templates(self, service: str) -> list[LogTemplateHit]:
         return [h for (svc, _), h in self._templates.items() if svc == service]

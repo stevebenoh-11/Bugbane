@@ -9,6 +9,8 @@ the cumulative line `count`); per-tick deltas of that count drive everything:
 * frequency spike: lines over the last `spike_window_s` >= `spike_ratio` x the template's baseline
   rate (and >= `min_spike_count`). ERROR/CRITICAL templates -> warning, others -> info. The baseline
   rate (lines/s) only learns from non-spiking ticks.
+* instruction-like templates (prompt injection, `safety/injection.py`) are tracked but never
+  reported (D-061).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from sentinel_brain.collectors.model import LogTemplateHit
 from sentinel_brain.detection.base import Finding, clamp01, truncate
 from sentinel_brain.detection.config import LogConfig
 from sentinel_brain.detection.model import SEVERITY_RANK, AnomalyCandidate, Severity
+from sentinel_brain.safety.injection import matched_rules
 
 _ERROR_LEVELS: Final = frozenset({"ERROR", "CRITICAL"})
 
@@ -44,6 +47,13 @@ def signal_for(template_id: int) -> str:
     return f"log:{template_id}"
 
 
+def _instruction_like(hit: LogTemplateHit) -> bool:
+    """Forged, instruction-like lines (prompt injection, BUILD_PLAN 8.9) are not health signals:
+    they never become anomalies, so they cannot open an incident or steer root-cause ranking
+    (D-061). Pre-collection's security sweep stores them as quarantined evidence instead."""
+    return bool(matched_rules(hit.template) or matched_rules(hit.example))
+
+
 class LogDetector:
     def __init__(self, cfg: LogConfig) -> None:
         self._cfg = cfg
@@ -55,7 +65,7 @@ class LogDetector:
         out: list[Finding] = []
         for hit in sorted(hits, key=lambda h: h.template_id):
             found = self._one(ts, service, hit, warm)
-            if found is not None:
+            if found is not None and not _instruction_like(hit):
                 out.append(found)
         return out
 

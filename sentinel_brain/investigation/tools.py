@@ -35,7 +35,7 @@ from sentinel_brain.investigation.precollect import (
     runbook_draft,
     version_entities,
 )
-from sentinel_brain.investigation.sanitize import normalize_line, sanitize_lines
+from sentinel_brain.investigation.sanitize import harden_draft, normalize_line, sanitize_lines
 from sentinel_brain.llm.provider import ToolCall, ToolSpec
 
 DEFAULT_WINDOW_S: Final = 300
@@ -170,7 +170,8 @@ class InvestigationTools:
         problem = _check_args(spec, args)
         if problem is not None:
             return ToolError(f"{call.name}: {problem}")
-        return handler(args)
+        outcome = handler(args)
+        return harden_draft(outcome) if isinstance(outcome, EvidenceDraft) else outcome
 
     # ---------- validation helpers ----------
     def _service(self, args: Mapping[str, Any]) -> str | ToolError:

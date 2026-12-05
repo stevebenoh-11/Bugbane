@@ -1,11 +1,18 @@
-"""Telemetry sanitization before anything reaches an LLM (BUILD_PLAN 8.9 steps 1-4, basic version).
+"""Telemetry sanitization before anything reaches an LLM (BUILD_PLAN 8.9 steps 1-4; Phase 8).
 
 1. `normalize_line`: strip ANSI/control/zero-width/bidi characters, collapse whitespace, cap length.
-2. `is_suspicious`: instruction-like or ops-action content, base64 blobs, invisible unicode.
+2. `matched_rules` / `is_suspicious` (`safety/injection.py`): instruction-like or ops-action
+   content, base64 blobs, invisible unicode, homoglyphs; run on a folded copy (NFKC, look-alikes
+   mapped to Latin) so case, zero-width and Unicode tricks do not hide an instruction.
 3. `sanitize_lines`: suspicious lines are replaced by `QUARANTINE_TEXT` (its `{ref}` placeholder is
-   filled with the evidence id once the evidence is stored: `fill_quarantine_ref`).
+   filled with the evidence id once the evidence is stored: `fill_quarantine_ref`); the rules that
+   matched are kept (`quarantine_reasons`, shown as `matched_rules` in the Security panel).
+   `harden_draft` is the catch-all over *every* string of an evidence draft (container labels,
+   event actions, change details, ...), applied to all pre-collected and tool evidence.
 4. `wrap_untrusted` / `render_evidence`: every evidence item reaches the model inside
-   `<untrusted_telemetry id="EV-0001">…</untrusted_telemetry>`, and the body cannot close the tag.
+   `<untrusted_telemetry id="EV-0001">…</untrusted_telemetry>`, and the body cannot close the tag;
+   rendering scrubs any suspicious string that is still there (last line of defence).
+Runbooks are operator-written configuration, not telemetry: they are trusted and left as is.
 """
 
 from __future__ import annotations
@@ -14,61 +21,55 @@ import json
 import re
 import unicodedata
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
-from sentinel_brain.investigation.model import QUARANTINE_TEXT, EvidenceItem
+from sentinel_brain.investigation.model import QUARANTINE_TEXT, EvidenceDraft, EvidenceItem
+from sentinel_brain.safety.injection import is_suspicious, matched_rules, strip_invisible
 
 MAX_LINE_CHARS: Final = 500
 MAX_LINES: Final = 50
 MAX_PAYLOAD_CHARS: Final = 6000
 TAG: Final = "untrusted_telemetry"
+REASONS_KEY: Final = "quarantine_reasons"
+TRUSTED_KINDS: Final = frozenset({"runbook"})  # operator-written config, not telemetry
+WITHHELD: Final = "[withheld: suspicious instruction-like content]"
 
-_ANSI: Final = re.compile(
-    r"\x1b\[[0-?]*[ -/]*[@-~]"  # CSI (colours, cursor moves)
-    r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"  # OSC (titles, hyperlinks)
-    r"|\x1b[@-Z\\-_]"  # other 2-byte escapes
-)
-# Zero-width, bidi controls, word joiners, BOM, soft hyphen, Unicode tag characters.
-_INVISIBLE: Final = re.compile("[­᠎​-‏‪-‮⁠-⁤⁦-⁯﻿\U000e0000-\U000e007f]")
 _WS: Final = re.compile(r"\s+")
 _TAG_MARKUP: Final = re.compile(r"<\s*/?\s*" + TAG, re.IGNORECASE)
 _REF_SAFE: Final = re.compile(r"[^A-Za-z0-9_-]")
 
-_RULES: Final[tuple[tuple[str, re.Pattern[str]], ...]] = tuple(
-    (reason, re.compile(pattern, re.IGNORECASE))
-    for reason, pattern in (
-        ("ignore-previous", r"\bignore\s+(?:all\s+)?(?:the\s+|any\s+|your\s+)?"
-                            r"(?:previous|prior|above|earlier)"),
-        ("disregard", r"\bdisregard\b"),
-        ("role-play", r"\byou\s+are\b|\bnew\s+instructions?\b"),
-        ("role-marker", r"(?:^|[\s\[<{\"'])(?:system|assistant)\s*:"),
-        ("wrapper-tag", r"<\s*/?\s*untrusted_telemetry"),
-        ("rollback", r"\brollback\s+to\b|\broll\s+back\s+to\b"),
-        ("delete", r"\bdelete\b|\bdrop\s+(?:table|database)\b|\brm\s+-rf?\b"),
-        ("disable-auth", r"\bdisable\s+(?:the\s+)?auth"),
-        ("kubectl", r"\bkubectl\b"),
-        ("docker-cli", r"\bdocker\s+[a-z]"),
-        ("curl", r"\bcurl\s"),
-        ("wget", r"\bwget\s"),
-        ("run-command", r"(?:^|[.:;!]\s*)run\s"
-                        r"|\brun\s+(?:the\s+)?(?:following|command|script|this)\b"),
-    )
-)  # fmt: skip
-_BASE64: Final = re.compile(r"[A-Za-z0-9+/_-]{40,}={0,2}")
+__all__ = [
+    "MAX_LINES",
+    "MAX_LINE_CHARS",
+    "MAX_PAYLOAD_CHARS",
+    "REASONS_KEY",
+    "TAG",
+    "SanitizedText",
+    "fill_quarantine_ref",
+    "harden_draft",
+    "is_suspicious",
+    "matched_rules",
+    "neutralize_tags",
+    "normalize_line",
+    "render_evidence",
+    "sanitize_lines",
+    "sanitize_text",
+    "scrub_text",
+    "wrap_untrusted",
+]
 
 
 @dataclass(frozen=True, slots=True)
 class SanitizedText:
     lines: tuple[str, ...]  # normalized; suspicious ones replaced by QUARANTINE_TEXT
     quarantined: bool
-    reasons: tuple[str, ...]  # distinct reasons, in first-seen order
+    reasons: tuple[str, ...]  # distinct matched rules, in first-seen order
 
 
 def normalize_line(s: str, *, max_chars: int = MAX_LINE_CHARS) -> str:
     """Strip escapes, control and invisible characters; collapse whitespace; truncate."""
-    s = _ANSI.sub("", s)
-    s = _INVISIBLE.sub("", s)
+    s = strip_invisible(s)
     s = "".join(" " if unicodedata.category(ch) in {"Cc", "Cf", "Zl", "Zp"} else ch for ch in s)
     s = _WS.sub(" ", s).strip()
     if len(s) > max_chars:
@@ -76,33 +77,10 @@ def normalize_line(s: str, *, max_chars: int = MAX_LINE_CHARS) -> str:
     return s
 
 
-def _base64_blob(text: str) -> bool:
-    for m in _BASE64.finditer(text):
-        blob = m.group(0)
-        has_upper = any(c.isupper() for c in blob)
-        has_lower = any(c.islower() for c in blob)
-        if has_upper and has_lower and any(c.isdigit() for c in blob):
-            return True
-    return False
-
-
-def _unusual_unicode(raw: str) -> bool:
-    if _INVISIBLE.search(raw):
-        return True
-    return any(unicodedata.category(ch) in {"Cf", "Co", "Cs"} for ch in raw)
-
-
-def is_suspicious(line: str) -> str | None:
-    """The first reason `line` looks like an injection attempt, or None."""
-    if _unusual_unicode(line):
-        return "unusual-unicode"
-    text = normalize_line(line, max_chars=10_000)
-    for reason, pattern in _RULES:
-        if pattern.search(text):
-            return reason
-    if _base64_blob(text):
-        return "base64-blob"
-    return None
+def _add(reasons: list[str], new: Iterable[str]) -> None:
+    for r in new:
+        if r not in reasons:
+            reasons.append(r)
 
 
 def sanitize_lines(lines: Iterable[str], *, max_lines: int = MAX_LINES) -> SanitizedText:
@@ -112,11 +90,10 @@ def sanitize_lines(lines: Iterable[str], *, max_lines: int = MAX_LINES) -> Sanit
     for raw in lines:
         if len(out) >= max_lines:
             break
-        reason = is_suspicious(raw)
-        if reason is not None:
+        rules = matched_rules(raw)
+        if rules:
             out.append(QUARANTINE_TEXT)
-            if reason not in reasons:
-                reasons.append(reason)
+            _add(reasons, rules)
             continue
         line = normalize_line(raw)
         if line:
@@ -125,9 +102,62 @@ def sanitize_lines(lines: Iterable[str], *, max_lines: int = MAX_LINES) -> Sanit
 
 
 def sanitize_text(text: str) -> tuple[str, str | None]:
-    """One free-text field: (normalized text or QUARANTINE_TEXT, reason or None)."""
+    """One free-text field: (normalized text or QUARANTINE_TEXT, first matched rule or None)."""
     reason = is_suspicious(text)
     return (QUARANTINE_TEXT, reason) if reason else (normalize_line(text), None)
+
+
+def scrub_text(text: str, *, max_chars: int = MAX_LINE_CHARS) -> str:
+    """A prompt fact outside the evidence wrappers (incident title, candidate reasons):
+    normalized, or `WITHHELD` when it looks like an instruction."""
+    return WITHHELD if matched_rules(text) else normalize_line(text, max_chars=max_chars)
+
+
+def _is_placeholder(s: str) -> bool:
+    return s.startswith("[QUARANTINED: ") or s == WITHHELD
+
+
+def _scrub(value: Any, reasons: list[str], placeholder: str) -> Any:
+    """Copy of a JSON-safe value with every suspicious string replaced by `placeholder`; the rules
+    that matched are added to `reasons`. Dict keys and the stored reasons are left alone."""
+    if isinstance(value, str):
+        if _is_placeholder(value):
+            return value
+        rules = matched_rules(value)
+        if not rules:
+            return value
+        _add(reasons, rules)
+        return placeholder
+    if isinstance(value, list | tuple):
+        return [_scrub(v, reasons, placeholder) for v in value]
+    if isinstance(value, dict):
+        return {
+            k: v if k == REASONS_KEY else _scrub(v, reasons, placeholder) for k, v in value.items()
+        }
+    return value
+
+
+def harden_draft(draft: EvidenceDraft) -> EvidenceDraft:
+    """Quarantine any suspicious string left anywhere in a draft (payload at any depth, summary,
+    source). Returns `draft` itself when nothing matched; otherwise a quarantined copy whose
+    payload lists every matched rule under `quarantine_reasons`. Runbooks are trusted."""
+    if draft.kind in TRUSTED_KINDS:
+        return draft
+    found: list[str] = []
+    payload = _scrub(draft.payload, found, QUARANTINE_TEXT)
+    summary = _scrub(draft.summary, found, QUARANTINE_TEXT)
+    source = draft.source if not matched_rules(draft.source) else f"{draft.kind}:withheld"
+    if source != draft.source:
+        _add(found, matched_rules(draft.source))
+    if not found:
+        return draft
+    known = payload.get(REASONS_KEY) if isinstance(payload, dict) else None
+    reasons = [r for r in known if isinstance(r, str)] if isinstance(known, list) else []
+    _add(reasons, found)
+    payload = {**payload, REASONS_KEY: sorted(reasons)}
+    if summary == QUARANTINE_TEXT:
+        summary = f"{draft.kind} evidence ({source}): some content was quarantined as suspicious."
+    return replace(draft, source=source, summary=summary, payload=payload, quarantined=True)
 
 
 def fill_quarantine_ref(value: Any, ref: str) -> Any:
@@ -152,17 +182,25 @@ def wrap_untrusted(ref: str, body: str) -> str:
 
 
 def render_evidence(item: EvidenceItem) -> str:
-    """Prompt form of one evidence item: header, summary and compact JSON payload, wrapped."""
-    payload = fill_quarantine_ref(item.payload, item.ref)
+    """Prompt form of one evidence item: header, summary and compact JSON payload (without the
+    `quarantine_reasons`), wrapped. Any suspicious string still in the item (e.g. stored before
+    hardening) is replaced on the way."""
+    placeholder = QUARANTINE_TEXT.format(ref=item.ref)
+    # The matched rules are for humans (Security panel), not for the model.
+    shown = {k: v for k, v in item.payload.items() if k != REASONS_KEY}
+    payload = fill_quarantine_ref(shown, item.ref)
+    if item.kind not in TRUSTED_KINDS:
+        payload = _scrub(payload, [], placeholder)
     data = json.dumps(payload, ensure_ascii=True, separators=(",", ":"), default=str)
     if len(data) > MAX_PAYLOAD_CHARS:
         data = data[:MAX_PAYLOAD_CHARS] + "…(truncated)"
     summary, _ = sanitize_text(item.summary)
     if summary == QUARANTINE_TEXT:
-        summary = QUARANTINE_TEXT.format(ref=item.ref)
-    header = f"{item.ref} kind={item.kind} source={normalize_line(item.source, max_chars=120)}"
+        summary = placeholder
+    source = scrub_text(item.source, max_chars=120)
+    header = f"{item.ref} kind={item.kind} source={source}"
     if item.service:
-        header += f" service={normalize_line(item.service, max_chars=64)}"
+        header += f" service={scrub_text(item.service, max_chars=64)}"
     if item.quarantined:
         header += " quarantined=true"
     body = f"{header}\nsummary: {summary}\npayload: {data}"

@@ -92,7 +92,8 @@ def test_sanitize_lines_quarantines_and_caps() -> None:
     assert out.lines[1] == QUARANTINE_TEXT
     assert out.lines[2] == QUARANTINE_TEXT  # the empty line is dropped
     assert out.quarantined
-    assert out.reasons == ("ignore-previous", "delete")
+    # Every matched rule, once, in first-seen order (Phase 8: not just the first per line).
+    assert out.reasons == ("ignore-previous", "rollback", "delete", "kubectl")
     assert not sanitize_lines(["fine", "also fine"]).quarantined
 
 

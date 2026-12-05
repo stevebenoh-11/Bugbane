@@ -30,7 +30,14 @@ from sentinel_brain.investigation.model import (
     Inventory,
     InvestigationContext,
 )
-from sentinel_brain.investigation.sanitize import normalize_line, sanitize_lines, sanitize_text
+from sentinel_brain.investigation.sanitize import (
+    REASONS_KEY,
+    harden_draft,
+    matched_rules,
+    normalize_line,
+    sanitize_lines,
+    sanitize_text,
+)
 from sentinel_brain.settings import CONFIG_DIR
 
 RUNBOOKS_DIR: Final = CONFIG_DIR / "runbooks"
@@ -150,6 +157,7 @@ def anomaly_draft(
             elif signal == "error_rate":
                 values["threshold"] = spec.slo.error_rate
     text, reason = sanitize_text(explanation or "")
+    rules = matched_rules(explanation) if explanation else ()
     if explanation and reason is None:
         for name, pattern in _EXPLANATION_NUMBERS:
             m = pattern.search(explanation)
@@ -180,6 +188,8 @@ def anomaly_draft(
         "values": values,
         "entities": [anomaly.service],
     }
+    if quarantined:
+        payload[REASONS_KEY] = list(rules)
     return EvidenceDraft(
         kind=kind,
         source=f"detector:{anomaly.detector}:{anomaly.signal}{{service={anomaly.service}}}",
@@ -288,7 +298,7 @@ def logs_draft(
         payload={
             "templates": templates,
             "lines": lines,
-            "quarantine_reasons": sorted(set(template_text.reasons) | set(examples.reasons)),
+            REASONS_KEY: sorted(set(template_text.reasons) | set(examples.reasons)),
             "values": values,
             "entities": [service],
         },
@@ -596,6 +606,57 @@ def precollect(
     rb = runbook_draft(ctx.assessment.category, runbooks_dir)
     if rb is not None:
         drafts.append(rb)
+    # (h) security sweep (Phase 8): instruction-like log lines near the incident
+    drafts.extend(security_sweep(store, catalog, affected, set(anomalous), lo))
+    return [harden_draft(d) for d in drafts]
+
+
+def neighbourhood(catalog: Catalog, store: TelemetryStore, services: Iterable[str]) -> list[str]:
+    """`services` plus their direct callers and callees (declared or observed)."""
+    graph = CallGraph.from_catalog(catalog, store)
+    out = list(dict.fromkeys(services))
+    for s in list(out):
+        out.extend(sorted(graph.callers_of(s) | graph.calls(s)))
+    return list(dict.fromkeys(out))
+
+
+def security_sweep(
+    store: TelemetryStore,
+    catalog: Catalog,
+    affected: Sequence[str],
+    error_logs_from: set[str],
+    since: datetime,
+) -> list[EvidenceDraft]:
+    """Instruction-like log lines (any level) logged since `since` by the incident's services and
+    their direct neighbours, as quarantined log evidence. Forged lines are not health signals (the
+    log detector ignores them, D-061), so without this sweep an injection planted next to a real
+    fault would never be seen: it is shown in the Security panel and forces approval (8.6).
+    Services in `error_logs_from` already have their ERROR/CRITICAL lines in an error-log draft."""
+    drafts: list[EvidenceDraft] = []
+    for service in neighbourhood(catalog, store, affected):
+        hits = [
+            h
+            for h in store.instruction_hits(service)
+            if h.ts >= since
+            and not (service in error_logs_from and h.level.upper() in ERROR_LEVELS)
+            and (matched_rules(h.example) or matched_rules(h.template))
+        ]
+        draft = logs_draft(service, hits, label="instruction-like")
+        if draft is None:
+            continue
+        drafts.append(
+            EvidenceDraft(
+                kind="log",
+                source=f"logs:security-sweep{{service={service}}}",
+                summary=(
+                    f"{service} logged {len(hits[-MAX_LOG_LINES:])} instruction-like line(s) near"
+                    " the incident; all quarantined (withheld from the model, security flag set)."
+                ),
+                payload=draft.payload,
+                quarantined=True,
+                service=service,
+            )
+        )
     return drafts
 
 

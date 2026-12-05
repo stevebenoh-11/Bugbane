@@ -7,7 +7,8 @@ Sources, merged newest first:
   * `policy_denial` / `unknown_action`: `policy.decision` audit entries with `outcome: deny` or a
     `security_event`;
   * `ticket_rejected`: `action.executed` audit entries the executor refused for a ticket reason
-    (bad signature, expired, unmanaged target), plus any `security.event` audit entry.
+    (bad signature, expired, unmanaged target), plus any `security.event` audit entry (except the
+    planner's `quarantine` trail, D-062: it names evidence rows that are listed themselves).
 
 `SEC-n` ids number the events oldest first (ts, then evidence before audit, then row id), so an
 event keeps its id while newer ones arrive. `excerpt` is sanitized (control and zero-width
@@ -53,6 +54,7 @@ TICKET_REJECTION_CODES: Final = frozenset(
 SOURCE_EVIDENCE: Final = 0
 SOURCE_AUDIT: Final = 1
 APP_STATE_ATTR: Final = "security_events"  # app.state attribute holding the source
+LEVEL_RANK: Final[dict[str, int]] = {"DEBUG": 0, "INFO": 1, "WARNING": 2, "ERROR": 3, "CRITICAL": 4}
 
 router = APIRouter(
     prefix="/api/security", tags=["security"], dependencies=[Depends(require_viewer)]
@@ -198,6 +200,8 @@ def _generic_record(seq: int, ts: datetime, payload: Mapping[str, Any]) -> Secur
     kind = payload.get("kind")
     if not isinstance(kind, str) or kind not in SECURITY_KINDS:
         return None
+    if kind == "quarantine" and payload.get("evidence_ids"):
+        return None  # the audit trail of quarantined evidence rows, which are listed themselves
     return SecurityRecord(
         ts=_aware(ts),
         source=SOURCE_AUDIT,
@@ -300,19 +304,26 @@ SourceDep = Annotated[SecurityEventSource, Depends(get_source)]
 
 
 def log_excerpt(store: TelemetryStore, service: str | None, around: datetime) -> str | None:
-    """The suspicious raw log line of `service` closest in time to `around`, sanitized."""
+    """The suspicious raw log line of `service` near `around`, sanitized: the most severe level
+    first (the planted ERROR line rather than the access-log line of the request that planted
+    it), then the closest in time."""
     if not service:
         return None
     hits: Iterable[LogTemplateHit] = (
         *store.templates(service),
         *store.log_hits(limit=10_000, service=service),
+        *store.instruction_hits(service),
     )
     suspicious = [h for h in hits if h.example and is_suspicious(h.example) is not None]
     if not suspicious:
         return None
     best = min(
         suspicious,
-        key=lambda h: (abs((_aware(h.ts) - around).total_seconds()), -h.ts.timestamp()),
+        key=lambda h: (
+            -LEVEL_RANK.get(h.level.upper(), 0),
+            abs((_aware(h.ts) - around).total_seconds()),
+            -h.ts.timestamp(),
+        ),
     )
     return clean(best.example)
 
