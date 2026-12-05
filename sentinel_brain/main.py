@@ -25,13 +25,16 @@ from sentinel_brain.agents.remediation import RemediationAgent
 from sentinel_brain.api.actions import router as actions_router
 from sentinel_brain.api.anomalies import router as anomalies_router
 from sentinel_brain.api.approvals import router as approvals_router
+from sentinel_brain.api.ask import router as ask_router
 from sentinel_brain.api.audit import router as audit_router
 from sentinel_brain.api.auth import log_auth_mode
 from sentinel_brain.api.auth import router as auth_router
 from sentinel_brain.api.chaos import LAB_ATTR
 from sentinel_brain.api.chaos import router as chaos_router
+from sentinel_brain.api.cost import router as cost_router
 from sentinel_brain.api.deploy import router as deploy_router
 from sentinel_brain.api.errors import install_error_handlers
+from sentinel_brain.api.evaluation import router as eval_router
 from sentinel_brain.api.graph import router as graph_router
 from sentinel_brain.api.health import router as health_router
 from sentinel_brain.api.incidents import router as incidents_router
@@ -275,6 +278,8 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         graph_router,
         anomalies_router,
         incidents_router,
+        ask_router,
+        cost_router,
         approvals_router,
         actions_router,
         settings_router,
@@ -283,6 +288,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         kb_router,
         chaos_router,
         security_router,
+        eval_router,
         ws_router,
     ):
         app.include_router(router)

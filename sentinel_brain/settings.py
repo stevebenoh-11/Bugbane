@@ -12,6 +12,8 @@ DEFAULT_SERVICES_PATH = CONFIG_DIR / "services.yaml"
 DEFAULT_DETECTION_PATH = CONFIG_DIR / "detection.yaml"
 DEFAULT_LLM_CONFIG_PATH = CONFIG_DIR / "llm.yaml"
 DEFAULT_POLICY_PATH = CONFIG_DIR / "policy.yaml"
+# Phase 10: `make eval` writes latest.json here (/app/eval/results in the container, mounted ro).
+DEFAULT_EVAL_RESULTS_PATH = CONFIG_DIR.parent / "eval" / "results"
 LLM_PROVIDERS = ("anthropic", "ollama", "mock", "none", "broken")
 AUTONOMY_MODES = ("off", "suggest", "auto")
 # Placeholder values from .env.example: treated as "not set" (a real deployment must generate them).
@@ -79,6 +81,7 @@ class BrainSettings:
     policy_path: Path = DEFAULT_POLICY_PATH
     approval_ttl_s: int = 600
     ticket_ttl_s: int = 300
+    eval_results_path: Path = DEFAULT_EVAL_RESULTS_PATH  # Phase 10: directory with latest.json
 
     @property
     def auth_enabled(self) -> bool:
@@ -152,4 +155,5 @@ class BrainSettings:
             policy_path=Path(e.get("POLICY_CONFIG", str(DEFAULT_POLICY_PATH))),
             approval_ttl_s=int(e.get("APPROVAL_TTL_S", "600")),
             ticket_ttl_s=int(e.get("TICKET_TTL_S", "300")),
+            eval_results_path=Path(e.get("EVAL_RESULTS_PATH") or DEFAULT_EVAL_RESULTS_PATH),
         )

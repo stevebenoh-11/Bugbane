@@ -128,6 +128,27 @@ function SummaryTable({ report }: { report: EvalReport }) {
   )
 }
 
+/** Caveats the harness recorded (partial run, AI mode without a working LLM, skipped modes). */
+function RunNotes({ report }: { report: EvalReport }) {
+  const partial = report.status !== undefined && report.status !== 'completed'
+  const notes = report.notes ?? []
+  if (!partial && notes.length === 0) return null
+  return (
+    <div className="banner banner-warn" role="status" data-testid="eval-notes" style={{ marginBottom: 12 }}>
+      <div>
+        {partial && (
+          <div>
+            <strong>Run {report.status}</strong>: results are partial.
+          </div>
+        )}
+        {notes.map((n) => (
+          <div key={n}>{n}</div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function EvalPage() {
   const q = useLiveQuery<EvalReport>('/api/eval/latest', { pollMs: 60000 })
   const notRun = isNotAvailable(q.error)
@@ -154,6 +175,7 @@ export default function EvalPage() {
         </Card>
       ) : (
         <>
+          <RunNotes report={report} />
           <Card
             title={`Latest run ${report.run_id}`}
             actions={
