@@ -177,6 +177,20 @@ Retest (rebuilt brain + dashboard images):
   Python ..................... full pytest suite passed; ruff, mypy strict (301 files) clean
   docs/API.md ................ /api/auth/config added; /api/eval/latest "null before the first run"
 
+--------------------------------------------------------------------------------
+ 6. SECOND AUDIT (2026-12-05, later)
+--------------------------------------------------------------------------------
+[BUG-08] FIXED - index.css: below 960 px the top-bar groups (component health, live status,
+         LLM toggle) now wrap; every page was 11 px wider than a 390 px viewport.
+         Retest: scrollWidth 390 = viewport on all pages; no overflow findings.
+[TEST-01] FIXED - audit.spec.ts: the 401 that the wrong-password probe provokes on purpose is no
+         longer reported as a console error (only in that step).
+
+Retest (rebuilt dashboard image):
+  Playwright ................. audit + smoke 5/5 passed, 0 findings; S1 end to end
+                               (SENTINEL_E2E_S1=1) passed in 2.6 min
+  Dashboard .................. tsc clean, 86/86 vitest passed
+
 ================================================================================
  END OF REPORT
 ================================================================================

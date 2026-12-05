@@ -39,7 +39,11 @@ const BAD_TEXT =
 
 function watch(page: Page, area: () => string) {
   page.on("console", (m) => {
-    if (m.type() === "error") add("error", area(), "console error", m.text());
+    // The wrong-password probe provokes a 401 on purpose; the browser logs it as a console error.
+    const expected401 =
+      area() === "login (wrong password)" && m.text().includes("401");
+    if (m.type() === "error" && !expected401)
+      add("error", area(), "console error", m.text());
     else if (m.type() === "warning")
       add("warning", area(), "console warning", m.text());
   });
@@ -165,6 +169,7 @@ test("login: rejects a wrong password, redirects when signed out", async ({
   passed.push("signed-out visit to /incidents redirects to /login");
   const form = page.getByRole("form", { name: "Sign in" });
   await form.getByLabel("Username").fill(USER!);
+  area = "login (wrong password)";
   await form.getByLabel("Password").fill("definitely-wrong-password");
   await form.getByRole("button", { name: "Sign in" }).click();
   await page.waitForTimeout(1500);

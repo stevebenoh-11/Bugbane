@@ -879,6 +879,11 @@ label.field {
   .topbar-spacer {
     display: none;
   }
+  .topbar-group {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
   .main {
     margin-left: 0;
     padding: 12px;
