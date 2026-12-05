@@ -14,7 +14,15 @@ DEFAULT_LLM_CONFIG_PATH = CONFIG_DIR / "llm.yaml"
 DEFAULT_POLICY_PATH = CONFIG_DIR / "policy.yaml"
 # Phase 10: `make eval` writes latest.json here (/app/eval/results in the container, mounted ro).
 DEFAULT_EVAL_RESULTS_PATH = CONFIG_DIR.parent / "eval" / "results"
-LLM_PROVIDERS = ("anthropic", "ollama", "mock", "none", "broken")
+LLM_PROVIDERS = ("anthropic", "gemini", "groq", "ollama", "mock", "none", "broken")
+# Models used when LLM_MODEL_RCA / LLM_MODEL_FAST are unset, per provider (D-090).
+DEFAULT_MODELS: dict[str, tuple[str, str]] = {
+    "gemini": ("gemini-3.8-flash", "gemini-3.8-flash"),
+    "groq": ("openai/gpt-oss-120b", "openai/gpt-oss-20b"),  # D-091
+}
+_DEFAULT_MODELS_OTHER = ("claude-sonnet-5-5", "claude-haiku-5-5")
+GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+GROQ_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1/"
 AUTONOMY_MODES = ("off", "suggest", "auto")
 # Placeholder values from .env.example: treated as "not set" (a real deployment must generate them).
 _PLACEHOLDER_SECRETS = frozenset({"", "change-me"})
@@ -61,8 +69,12 @@ class BrainSettings:
     rate_window: str = "20s"
     log_level: str = "INFO"
     # LLM layer (BUILD_PLAN 8.10, D-017). Models come from .env, never hardcoded in agents.
-    llm_provider: str = "none"  # anthropic | ollama | mock | none | broken
+    llm_provider: str = "none"  # anthropic | gemini | groq | ollama | mock | none | broken
     anthropic_api_key: str | None = None  # secret: never logged, never repr'd
+    gemini_api_key: str | None = None  # secret: never logged, never repr'd (D-090)
+    gemini_base_url: str = GEMINI_DEFAULT_BASE_URL
+    groq_api_key: str | None = None  # secret: never logged, never repr'd (D-091)
+    groq_base_url: str = GROQ_DEFAULT_BASE_URL
     llm_model_rca: str = "claude-sonnet-5-5"
     llm_model_fast: str = "claude-haiku-5-5"
     ollama_base_url: str = "http://host.docker.internal:11434"
@@ -95,9 +107,12 @@ class BrainSettings:
 
     def __repr__(self) -> str:  # keep the API key out of logs and tracebacks
         key = "set" if self.anthropic_api_key else "unset"
+        gkey = "set" if self.gemini_api_key else "unset"
+        qkey = "set" if self.groq_api_key else "unset"
         return (
             f"BrainSettings(db={'set' if self.db_url else 'unset'}, llm={self.llm_provider}, "
-            f"rca_model={self.llm_model_rca}, anthropic_api_key={key}, "
+            f"rca_model={self.llm_model_rca}, anthropic_api_key={key}, gemini_api_key={gkey}, "
+            f"groq_api_key={qkey}, "
             f"auth={'on' if self.auth_enabled else 'off'}, "
             f"executor={'on' if self.executor_enabled else 'off'}, autonomy={self.autonomy_mode})"
         )
@@ -115,6 +130,7 @@ class BrainSettings:
         if budget < 0:
             raise SettingsError("LLM_DAILY_BUDGET_USD must be >= 0")
         fixtures = e.get("LLM_FIXTURES_DIR") or None
+        default_rca, default_fast = DEFAULT_MODELS.get(provider, _DEFAULT_MODELS_OTHER)
         sentinel_env = (e.get("SENTINEL_ENV") or "local").strip().lower()
         autonomy = (e.get("AUTONOMY_MODE") or "auto").strip().lower()
         if autonomy not in AUTONOMY_MODES:
@@ -136,8 +152,12 @@ class BrainSettings:
             log_level=e.get("LOG_LEVEL", "INFO"),
             llm_provider=provider,
             anthropic_api_key=e.get("ANTHROPIC_API_KEY") or None,
-            llm_model_rca=e.get("LLM_MODEL_RCA") or "claude-sonnet-5-5",
-            llm_model_fast=e.get("LLM_MODEL_FAST") or "claude-haiku-5-5",
+            gemini_api_key=_secret(e.get("GEMINI_API_KEY")),
+            gemini_base_url=(e.get("GEMINI_BASE_URL") or GEMINI_DEFAULT_BASE_URL).strip(),
+            groq_api_key=_secret(e.get("GROQ_API_KEY")),
+            groq_base_url=(e.get("GROQ_BASE_URL") or GROQ_DEFAULT_BASE_URL).strip(),
+            llm_model_rca=e.get("LLM_MODEL_RCA") or default_rca,
+            llm_model_fast=e.get("LLM_MODEL_FAST") or default_fast,
             ollama_base_url=(
                 e.get("OLLAMA_BASE_URL") or "http://host.docker.internal:11434"
             ).rstrip("/"),

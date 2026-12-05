@@ -14,20 +14,22 @@
 #   ADMIN_PASSWORD   dashboard admin password (default: keep .env's; first deploy: random)
 #   ANTHROPIC_API_KEY  LLM key (default: keep .env's). None at all -> the LLM stays disabled and
 #                    RCA runs in degraded mode; set LLM_PROVIDER=mock for the scripted provider
-#   LLM_PROVIDER     anthropic | ollama | mock | none (default: keep .env's)
+#   GEMINI_API_KEY   key for LLM_PROVIDER=gemini (default: keep .env's), handled like ANTHROPIC_API_KEY
+#   GROQ_API_KEY     key for LLM_PROVIDER=groq (default: keep .env's), handled like ANTHROPIC_API_KEY
+#   LLM_PROVIDER     anthropic | gemini | groq | ollama | mock | none (default: keep .env's)
 #   CHAOS_ENABLED    true (default, the demo needs the Chaos Lab) | false
 #   REMOTE_DIR       where the repo lives on the VM (default: ~/sentinel)
 #   SSH_OPTS         extra ssh options, e.g. "-i $HOME/.ssh/sentinel -p 22" (key auth required)
 # The VM user needs passwordless sudo (the default on cloud images).
 #
-# Secrets never go on a command line or into the output: ADMIN_PASSWORD and ANTHROPIC_API_KEY
+# Secrets never go on a command line or into the output: ADMIN_PASSWORD and the LLM API keys
 # travel over the SSH session's stdin and are written straight into the VM's .env (mode 600).
 # The VM's .env is generated there by scripts/init_env.sh; your local .env is never copied.
 set -euo pipefail
 
 REPO_DIR=$(cd "$(dirname "$0")/.." && pwd)
 COMPOSE_FILES=docker-compose.yml:docker-compose.cloud.yml
-SECRET_KEYS=(ADMIN_PASSWORD ANTHROPIC_API_KEY)
+SECRET_KEYS=(ADMIN_PASSWORD ANTHROPIC_API_KEY GEMINI_API_KEY GROQ_API_KEY)
 
 log() { printf '\033[36m==>\033[0m %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -173,11 +175,19 @@ remote_main() {
   [ -n "${ADMIN_USERNAME:-}" ] && set_env ADMIN_USERNAME "$ADMIN_USERNAME"
   [ -n "${secrets[ADMIN_PASSWORD]:-}" ] && set_env ADMIN_PASSWORD "${secrets[ADMIN_PASSWORD]}"
   [ -n "${secrets[ANTHROPIC_API_KEY]:-}" ] && set_env ANTHROPIC_API_KEY "${secrets[ANTHROPIC_API_KEY]}"
+  [ -n "${secrets[GEMINI_API_KEY]:-}" ] && set_env GEMINI_API_KEY "${secrets[GEMINI_API_KEY]}"
+  [ -n "${secrets[GROQ_API_KEY]:-}" ] && set_env GROQ_API_KEY "${secrets[GROQ_API_KEY]}"
   [ -n "${LLM_PROVIDER:-}" ] && set_env LLM_PROVIDER "$LLM_PROVIDER"
   # Native Linux: the socket's real group (Docker Desktop's 1001 is wrong here).
   set_env DOCKER_SOCKET_GID "$(stat -c %g /var/run/docker.sock)"
   if [ "$(env_value LLM_PROVIDER)" = anthropic ] && [ -z "$(env_value ANTHROPIC_API_KEY)" ]; then
     log "WARNING: no ANTHROPIC_API_KEY: the LLM is disabled and RCA runs in degraded mode"
+  fi
+  if [ "$(env_value LLM_PROVIDER)" = gemini ] && [ -z "$(env_value GEMINI_API_KEY)" ]; then
+    log "WARNING: no GEMINI_API_KEY: the LLM is disabled and RCA runs in degraded mode"
+  fi
+  if [ "$(env_value LLM_PROVIDER)" = groq ] && [ -z "$(env_value GROQ_API_KEY)" ]; then
+    log "WARNING: no GROQ_API_KEY: the LLM is disabled and RCA runs in degraded mode"
   fi
 
   log "Firewall: 80/443 open, SSH only from the admin IP"

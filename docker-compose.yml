@@ -80,6 +80,8 @@ services:
       DOCKER_HOST: tcp://docker-socket-proxy:2375
       LLM_PROVIDER: ${LLM_PROVIDER}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       LLM_MODEL_RCA: ${LLM_MODEL_RCA}
       LLM_MODEL_FAST: ${LLM_MODEL_FAST}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL}
@@ -91,7 +93,7 @@ services:
       - ./config:/app/config:ro
       - ./eval/results:/app/eval/results:ro  # written by `make eval` on the host (D-073)
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${BRAIN_PORT:-8000}:8000"
     # shopnet: the Chaos Lab (POST /api/chaos/*) calls the shop services' /chaos endpoints and
     # the load generator directly (token-guarded, CHAOS_ENABLED); the brain never needs Docker.
     networks: [sentinelnet, shopnet]
@@ -172,7 +174,7 @@ services:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     ports:
-      - "127.0.0.1:9090:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     networks: [sentinelnet, shopnet]
     logging: *logging
     depends_on:
@@ -233,7 +235,7 @@ services:
       sentinel.managed: "true"
     expose: ["8080"]
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     depends_on:
       orders:
         condition: service_healthy
@@ -303,7 +305,7 @@ services:
     container_name: sentinel-dashboard
     # nginx (non-root, :8080) serves the SPA and proxies /api and /ws to the brain.
     ports:
-      - "127.0.0.1:3000:8080"
+      - "127.0.0.1:${DASHBOARD_PORT:-3000}:8080"
     networks: [sentinelnet]
     logging: *logging
     read_only: true
@@ -320,7 +322,7 @@ services:
     # Flutter web companion (D-086): nginx (non-root, :8080) serves the build and proxies /api to the
     # brain. Incidents, approvals and health; the dashboard on :3000 stays the full console.
     ports:
-      - "127.0.0.1:3001:8080"
+      - "127.0.0.1:${COMPANION_PORT:-3001}:8080"
     networks: [sentinelnet]
     logging: *logging
     read_only: true

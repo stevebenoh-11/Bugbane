@@ -1,7 +1,7 @@
 """LLM provider contract (BUILD_PLAN 8.10).
 
 Provider-neutral message and tool types, the `LLMProvider` protocol every backend implements
-(Anthropic, Ollama, Mock, Broken) and the error hierarchy the agents rely on:
+(Anthropic, Gemini, Groq, Ollama, Mock, Broken) and the error hierarchy the agents rely on:
 
 - `LLMUnavailable`  : no call was made (provider `none`, circuit open, daily budget spent).
 - `LLMCallError`    : the call failed (network, 5xx, timeout, refusal, max_tokens); `transient`
@@ -124,7 +124,7 @@ class LLMSchemaError(LLMError):
 class LLMProvider(Protocol):
     """One backend. Implementations do no retry/breaker/cost logic: `LLMClient` adds that."""
 
-    name: str  # anthropic | ollama | mock | broken
+    name: str  # anthropic | gemini | groq | ollama | mock | broken
 
     async def complete_json(
         self,

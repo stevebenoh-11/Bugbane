@@ -1,9 +1,15 @@
 """Build the `LLMClient` gateway from settings (.env) + `config/llm.yaml`.
 
-LLM_PROVIDER: none -> no provider (status `disabled`); anthropic -> AnthropicProvider (no
-ANTHROPIC_API_KEY -> warning, treated as `none`); ollama -> OllamaProvider (unlisted local models
-cost 0); mock -> MockProvider (fixtures in `sentinel_brain/llm/fixtures` or LLM_FIXTURES_DIR);
-broken -> BrokenProvider (every call fails: circuit-breaker / degraded-mode demo; status `down`).
+LLM_PROVIDER:
+- none -> no provider (status `disabled`);
+- anthropic -> AnthropicProvider (no ANTHROPIC_API_KEY -> warning, treated as `none`);
+- gemini -> GeminiProvider over Gemini's OpenAI-compatible endpoint (no GEMINI_API_KEY ->
+  warning, treated as `none`; D-090);
+- groq -> GroqProvider over Groq's OpenAI-compatible endpoint (no GROQ_API_KEY -> warning,
+  treated as `none`; D-091);
+- ollama -> OllamaProvider (unlisted local models cost 0);
+- mock -> MockProvider (fixtures in `sentinel_brain/llm/fixtures` or LLM_FIXTURES_DIR);
+- broken -> BrokenProvider (every call fails: circuit-breaker / degraded-mode demo; status `down`).
 The provider can be swapped at runtime with `LLMClient.use` (PUT /api/settings/llm, Phase 11).
 """
 
@@ -21,6 +27,8 @@ from sentinel_brain.llm.breaker import CircuitBreaker
 from sentinel_brain.llm.broken_provider import BrokenProvider
 from sentinel_brain.llm.client import LLMClient, Recorder
 from sentinel_brain.llm.cost import DEFAULT_PRICES, CostMeter, ModelPrice, PriceTable
+from sentinel_brain.llm.gemini_provider import REASONING_EFFORTS, GeminiProvider
+from sentinel_brain.llm.groq_provider import GroqProvider
 from sentinel_brain.llm.mock_provider import DEFAULT_FIXTURES_DIR, MockProvider
 from sentinel_brain.llm.ollama_provider import OllamaProvider
 from sentinel_brain.llm.provider import LLMProvider
@@ -43,6 +51,8 @@ class LLMConfig:
     tool_turn_timeout_s: float = 30.0
     failure_threshold: int = 3
     open_s: float = 60.0
+    gemini_reasoning_effort: str | None = "low"
+    groq_reasoning_effort: str | None = "low"
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
@@ -50,6 +60,17 @@ def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError(f"llm config: '{key}' must be a mapping")
     return value
+
+
+def _effort(raw: dict[str, Any], provider: str, default: str | None) -> str | None:
+    """`<provider>.reasoning_effort`: one of REASONING_EFFORTS, or `default` (send nothing)."""
+    value = _section(raw, provider).get("reasoning_effort", default)
+    effort = None if value in (None, "", "default") else str(value)
+    if effort is not None and effort not in REASONING_EFFORTS:
+        raise ValueError(
+            f"llm config: {provider}.reasoning_effort must be one of {REASONING_EFFORTS} or default"
+        )
+    return effort
 
 
 def parse_llm_config(raw: Any) -> LLMConfig:
@@ -62,6 +83,8 @@ def parse_llm_config(raw: Any) -> LLMConfig:
     effort = str(raw.get("effort", base.effort))
     if effort not in EFFORTS:
         raise ValueError(f"llm config: effort must be one of {EFFORTS}, got {effort!r}")
+    gemini_effort = _effort(raw, "gemini", base.gemini_reasoning_effort)
+    groq_effort = _effort(raw, "groq", base.groq_reasoning_effort)
     timeouts = _section(raw, "timeouts")
     circuit = _section(raw, "circuit")
     cfg = LLMConfig(
@@ -72,6 +95,8 @@ def parse_llm_config(raw: Any) -> LLMConfig:
         tool_turn_timeout_s=float(timeouts.get("tool_turn_timeout_s", base.tool_turn_timeout_s)),
         failure_threshold=int(circuit.get("failure_threshold", base.failure_threshold)),
         open_s=float(circuit.get("open_s", base.open_s)),
+        gemini_reasoning_effort=gemini_effort,
+        groq_reasoning_effort=groq_effort,
     )
     if cfg.rca_timeout_s <= 0 or cfg.tool_turn_timeout_s <= 0:
         raise ValueError("llm config: timeouts must be > 0")
@@ -101,6 +126,49 @@ def _provider(settings: BrainSettings, cfg: LLMConfig) -> LLMProvider | None:
             return None
         return AnthropicProvider(
             settings.anthropic_api_key, effort=cfg.effort, refusal_fallback=cfg.refusal_fallback
+        )
+    if kind == "gemini":
+        if not settings.gemini_api_key:
+            log.warning(
+                "LLM_PROVIDER=gemini but GEMINI_API_KEY is not set; LLM disabled "
+                "(deterministic RCA only)"
+            )
+            return None
+        if settings.llm_model_rca.startswith("claude-") or settings.llm_model_fast.startswith(
+            "claude-"
+        ):
+            log.warning(
+                "LLM_PROVIDER=gemini with LLM_MODEL_RCA=%s LLM_MODEL_FAST=%s; set them to Gemini "
+                "model ids (or leave them empty for gemini-3.8-flash)",
+                settings.llm_model_rca,
+                settings.llm_model_fast,
+            )
+        return GeminiProvider(
+            settings.gemini_api_key,
+            base_url=settings.gemini_base_url,
+            reasoning_effort=cfg.gemini_reasoning_effort,
+        )
+    if kind == "groq":
+        if not settings.groq_api_key:
+            log.warning(
+                "LLM_PROVIDER=groq but GROQ_API_KEY is not set; LLM disabled "
+                "(deterministic RCA only)"
+            )
+            return None
+        if any(
+            m.startswith(("claude-", "gemini-"))
+            for m in (settings.llm_model_rca, settings.llm_model_fast)
+        ):
+            log.warning(
+                "LLM_PROVIDER=groq with LLM_MODEL_RCA=%s LLM_MODEL_FAST=%s; set them to Groq "
+                "model ids (or leave them empty for openai/gpt-oss-120b and -20b)",
+                settings.llm_model_rca,
+                settings.llm_model_fast,
+            )
+        return GroqProvider(
+            settings.groq_api_key,
+            base_url=settings.groq_base_url,
+            reasoning_effort=cfg.groq_reasoning_effort,
         )
     if kind == "ollama":
         if settings.llm_model_rca.startswith("claude-"):

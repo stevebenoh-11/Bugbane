@@ -3,7 +3,8 @@
 # missing the brain uses the same values built into the code.
 #
 # Which provider and which models are used is NOT set here: that comes from .env
-# (LLM_PROVIDER, LLM_MODEL_RCA, LLM_MODEL_FAST, LLM_DAILY_BUDGET_USD, ANTHROPIC_API_KEY).
+# (LLM_PROVIDER, LLM_MODEL_RCA, LLM_MODEL_FAST, LLM_DAILY_BUDGET_USD, ANTHROPIC_API_KEY,
+# GEMINI_API_KEY, GROQ_API_KEY).
 
 # USD per million tokens, per model id (Anthropic first-party rates as of 2026-11).
 #   input       - uncached input tokens
@@ -18,6 +19,18 @@ prices:
   claude-opus-5-5: {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}
   # Target of the server-side refusal fallback for Sonnet 5.5 (billed at its own rates).
   claude-sonnet-5: {input: 2.00, output: 10.00, cache_read: 0.20, cache_write: 2.50}
+  # Google Gemini (LLM_PROVIDER=gemini, D-090). ESTIMATE: Google's standard rate for Gemini 3.8
+  # Flash per third-party price trackers (checked 2026-12-05; not confirmed on Google's own rate
+  # card). The introductory rate ($0.75 in / $3.75 out / $0.075 cache read) runs until 2026-12-31;
+  # the standard rate is used so the daily budget never under-counts. Thinking tokens bill as
+  # output. Implicit caching has no cache-write charge.
+  gemini-3.8-flash: {input: 1.50, output: 7.50, cache_read: 0.15, cache_write: 0}
+  # Groq (LLM_PROVIDER=groq, D-091). ESTIMATE: Groq on-demand rates for its GPT-OSS models per
+  # third-party price trackers (checked 2026-12-05; not confirmed on Groq's own page). Cached input
+  # is billed at half price; no cache-write charge. Free-tier keys are not billed but are rate
+  # limited (tokens per minute), see D-091.
+  openai/gpt-oss-120b: {input: 0.15, output: 0.60, cache_read: 0.075, cache_write: 0}
+  openai/gpt-oss-20b: {input: 0.075, output: 0.30, cache_read: 0.0375, cache_write: 0}
   # Local Ollama models are free (listed so the dashboard shows $0 explicitly).
   llama3.1:8b: {input: 0, output: 0, cache_read: 0, cache_write: 0}
   qwen2.5:7b: {input: 0, output: 0, cache_read: 0, cache_write: 0}
@@ -29,6 +42,17 @@ effort: medium
 # Send the server-side refusal fallback (`fallbacks: "default"`, beta
 # server-side-fallback-2026-07-01) on Sonnet/Opus requests. Never sent to Haiku (no fallback there).
 refusal_fallback: true
+
+# Gemini (LLM_PROVIDER=gemini, D-090): how long Gemini 3 thinks before answering. Sent as
+# `reasoning_effort`: none | minimal | low | medium | high | default (send nothing). `low` keeps an
+# Investigator turn inside tool_turn_timeout_s; the model default exceeded 30 s on a live S5 run.
+gemini:
+  reasoning_effort: low
+
+# Groq (LLM_PROVIDER=groq, D-091): same setting for Groq's reasoning models (GPT-OSS accepts
+# low | medium | high). Models that reject it get it dropped after one HTTP 400.
+groq:
+  reasoning_effort: low
 
 # Per-request timeouts in seconds (the SDK's own 2 retries with backoff run inside each call).
 timeouts:

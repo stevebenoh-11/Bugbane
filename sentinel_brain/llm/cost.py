@@ -47,6 +47,13 @@ DEFAULT_PRICES: dict[str, ModelPrice] = {
     "claude-haiku-5-5": ModelPrice(0.10, 0.50, 0.01, 0.125),
     "claude-opus-5-5": ModelPrice(4.00, 20.00, 0.20, 5.00),
     "claude-sonnet-5": ModelPrice(2.00, 10.00, 0.20, 2.50),
+    # ESTIMATE (D-090): Gemini 3.8 Flash at its standard rate (the 50 % introductory price ends
+    # 2026-12-31), so the budget never under-counts. Implicit caching: no cache-write charge.
+    "gemini-3.8-flash": ModelPrice(1.50, 7.50, 0.15, 0.0),
+    # ESTIMATE (D-091): Groq on-demand rates for GPT-OSS (third-party trackers, 2026-12-05);
+    # cached input at half price, no cache-write charge.
+    "openai/gpt-oss-120b": ModelPrice(0.15, 0.60, 0.075, 0.0),
+    "openai/gpt-oss-20b": ModelPrice(0.075, 0.30, 0.0375, 0.0),
 }
 
 
