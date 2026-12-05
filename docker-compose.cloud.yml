@@ -4,11 +4,13 @@
 # VM's .env, so plain `docker compose ...` and every make target use both files there.
 #
 #   internet -> :80/:443 caddy (automatic HTTPS for SENTINEL_DOMAIN, e.g. <public-ip>.sslip.io)
-#            -> dashboard:8080 (nginx: SPA, /api and /ws proxied to the brain) -> sentinel-brain
+#            -> /companion/*  companion:8080 (nginx: the Flutter web app, D-088)
+#            -> everything else  dashboard:8080 (nginx: SPA, /api and /ws proxied to the brain)
+#                                -> sentinel-brain
 #
 # Nothing else is published: brain, executor, Prometheus, both databases, the ShopLite gateway and
-# the Flutter companion (D-086) are reachable only on the internal networks (`!reset []` drops the
-# base file's loopback ports).
+# the companion's own port are reachable only on the internal networks (`!reset []` drops the base
+# file's loopback ports).
 # Chaos Lab: CHAOS_ENABLED in .env (true for the demo; SENTINEL_ENV=cloud follows it, and the
 # endpoints still need a login with the required role).
 name: sentinel
@@ -76,9 +78,10 @@ services:
   gateway:
     ports: !reset []
 
-  # Local-only in the cloud: Caddy routes the domain to the dashboard alone (D-086).
+  # Reached only through Caddy at https://<domain>/companion/ (D-088).
   companion:
     ports: !reset []
+    networks: [sentinelnet, edgenet]
 
 networks:
   edgenet:

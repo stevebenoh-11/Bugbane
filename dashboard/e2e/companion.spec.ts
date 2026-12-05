@@ -1,6 +1,7 @@
 // Flutter companion (D-086) in a real browser: loads under its CSP with no console errors and no
 // request leaving its origin, signs in, lists incidents, opens one (PDSA tags), shows approvals
-// and health. Target: SENTINEL_COMPANION_URL (default http://127.0.0.1:3001, compose `companion`).
+// and health. Target: SENTINEL_COMPANION_URL (default http://127.0.0.1:3001, compose `companion`,
+// which redirects to /companion/; in the cloud https://<domain>/companion/, D-088).
 //   python scripts/run_e2e.py e2e/companion.spec.ts
 import { expect, test, type Page } from '@playwright/test'
 
@@ -32,6 +33,7 @@ test('companion: loads clean, signs in, incidents -> detail with PDSA tags, appr
   const problems = watch(page)
 
   await page.goto(URL)
+  await expect(page).toHaveURL(/\/companion\/$/) // the app lives under /companion/ (D-088)
   const username = page.getByRole('textbox', { name: 'Username' })
   await expect(username).toBeVisible({ timeout: 30_000 })
   await page.screenshot({ path: 'e2e/.results/companion-login.png' })

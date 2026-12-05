@@ -540,3 +540,19 @@ healthy; 360 doc links resolve.
 
 **Known issues:** native Android/iOS builds were not produced (web build only); the companion
 polls instead of using the WebSocket.
+
+### Companion: cloud route through Caddy (2026-12-06) — done
+**Built:** Caddy sends `https://<domain>/companion*` to the companion and everything else to the
+dashboard (D-088); the companion joins `edgenet` in the cloud override (its own port stays
+unpublished). The app is built with `--base-href /companion/` and served under `/companion/` locally
+too (`:3001/` redirects; other paths 404; relative redirects). `deploy_cloud.sh` prints the companion
+URL; `run_e2e.py` passes `SENTINEL_COMPANION_URL` so the spec can target any deployment.
+
+**Verified:** `caddy validate` on the real `deploy/Caddyfile`; a throwaway Caddy with that file on the
+local stack (`SENTINEL_DOMAIN=localhost`, internal CA, no ACME): `/` dashboard, `/companion/`
+companion with its CSP plus HSTS, `/api/health` 200, `/companion` → `/companion/`; the companion
+spec and the dashboard smoke spec pass through it; the companion spec passes on `:3001`; the cloud
+compose publishes only Caddy and puts the companion on `edgenet`.
+
+**Known issues:** not yet run on a cloud VM; the first cloud build pulls the Flutter build image
+(about 7 GB unpacked).

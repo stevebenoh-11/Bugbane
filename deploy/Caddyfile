@@ -1,8 +1,9 @@
 # Sentinel cloud edge (docker-compose.cloud.yml, D-077).
 # Caddy gets and renews a Let's Encrypt certificate for SENTINEL_DOMAIN by itself (HTTP-01 on :80,
 # TLS-ALPN on :443) and redirects HTTP to HTTPS. No domain? Use <public-ip>.sslip.io, which resolves
-# to that IP, so the certificate still issues. Everything goes to the dashboard's nginx, which serves
-# the SPA and proxies /api and /ws to the brain; the brain itself is never exposed.
+# to that IP, so the certificate still issues. /companion/ goes to the Flutter companion's nginx
+# (D-088); everything else goes to the dashboard's nginx, which serves the SPA and proxies /api and
+# /ws to the brain, for both apps. The brain itself is never exposed.
 {
 	# Admin API on loopback only (the container healthcheck reads /config/).
 	admin 127.0.0.1:2019
@@ -16,10 +17,21 @@
 		-Server
 	}
 
+	# Flutter companion (phone / browser): same origin and certificate as the dashboard; its API
+	# calls (/api) take the dashboard route below.
+	handle /companion* {
+		reverse_proxy companion:8080 {
+			health_uri /companion/
+			health_interval 15s
+		}
+	}
+
 	# WebSocket upgrades (/ws) are proxied transparently.
-	reverse_proxy dashboard:8080 {
-		health_uri /
-		health_interval 15s
+	handle {
+		reverse_proxy dashboard:8080 {
+			health_uri /
+			health_interval 15s
+		}
 	}
 
 	log {

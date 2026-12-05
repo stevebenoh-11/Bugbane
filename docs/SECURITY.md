@@ -154,8 +154,9 @@ detected).
 - The Flutter companion ([companion/nginx.conf](../companion/nginx.conf), D-086) sends the same
   headers; its CSP adds only `'wasm-unsafe-eval'` (the CanvasKit WebAssembly renderer), `blob:`
   workers and images, and `data:` fonts, and every asset, fonts included, comes from its own
-  origin. It keeps the login token in
-  memory only, is loopback-only locally and not published in the cloud.
+  origin. It keeps the login token in memory only. Locally it is loopback-only; in the cloud Caddy
+  serves it at `/companion/` on the dashboard's domain and its `/api` calls take the dashboard's
+  route (D-088), so it adds no new path to the brain.
 - Containers: brain, executor and ShopLite images run as non-root users.
 
 ## 9. Known limitations

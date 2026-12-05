@@ -13,12 +13,14 @@ and what it costs. Files: `docker-compose.cloud.yml`, `deploy/Caddyfile`, `scrip
 | Edge | Caddy 2: automatic HTTPS (Let's Encrypt) for `SENTINEL_DOMAIN`, HTTP → HTTPS redirect, HSTS |
 | Name | your domain (an `A` record to the VM), or `<public-ip>.sslip.io` with no DNS setup at all |
 | Firewall | ufw + the cloud firewall: 80/443 from anywhere, 22 only from your IP; nothing else |
-| Login | dashboard login (JWT, D-045); admin password generated on the VM or passed by you |
+| Apps | the dashboard at `https://<domain>/`, the Flutter companion at `https://<domain>/companion/` (D-088) |
+| Login | dashboard login (JWT, D-045), the same for the companion; admin password generated on the VM or passed by you |
 | Chaos Lab | on for the demo (`CHAOS_ENABLED=true`), behind an operator login; `false` turns it off |
 
 The whole demo (Sentinel + ShopLite + load generator + Prometheus) used under 1 GB of RAM at
 steady state when measured locally; 8 GB leaves ample room for `scale_out` replicas, image builds
-(the dashboard build is the peak) and the S1 memory leak.
+and the S1 memory leak. On disk the largest item is the Flutter build image used to build the
+companion (about 7 GB unpacked, pulled on the first deploy).
 
 ### Managed-services alternative
 
@@ -48,6 +50,7 @@ flowchart LR
     end
     subgraph sentinelnet
       dash["dashboard<br/>nginx: SPA, /api + /ws proxy"]
+      comp["companion<br/>nginx: Flutter web app"]
       brain["sentinel-brain<br/>agents, API, WS<br/>init: true"]
       db[("sentinel-db<br/>Postgres: incidents, ledger refs, audit")]
       exec["sentinel-executor<br/>signed tickets, idempotency ledger"]
@@ -59,7 +62,8 @@ flowchart LR
       load["loadgen"]
     end
   end
-  caddy --> dash
+  caddy -- "everything else" --> dash
+  caddy -- "/companion/*" --> comp
   dash --> brain
   brain --> db
   brain -- "HMAC-signed ticket" --> exec
@@ -72,9 +76,11 @@ flowchart LR
 ```
 
 Only Caddy publishes ports. The base file's loopback ports (brain 8000, Prometheus 9090, gateway
-8080, dashboard 3000) are dropped with `ports: !reset []`; the dashboard joins `edgenet` so Caddy can
-reach it. Docker publishes 80/443 itself (Docker's iptables rules bypass ufw), which is why nothing
-else may be published on the VM.
+8080, dashboard 3000, companion 3001) are dropped with `ports: !reset []`; the dashboard and the
+companion join `edgenet` so Caddy can reach them. Caddy sends `/companion*` to the companion and
+everything else to the dashboard; the companion's own API calls (`/api`) take the dashboard route,
+so the brain still has a single way in (D-088). Docker publishes 80/443 itself (Docker's iptables
+rules bypass ufw), which is why nothing else may be published on the VM.
 
 ## 3. Reliability: Sentinel watching itself
 
@@ -188,8 +194,10 @@ is an external volume).
 ### Verify
 
 1. Open `https://<domain>`: valid certificate, the login page, then the Overview with the service
-   graph. Wait for the LEARNING BASELINE banner to clear (a few minutes).
-2. Ports: from your machine, `nc -vz <vm-ip> 8000` and `9090` must fail; 80 redirects to 443.
+   graph. Wait for the LEARNING BASELINE banner to clear (a few minutes). On a phone, open
+   `https://<domain>/companion/` and sign in with the same account: the incident list, an
+   incident's PDSA timeline, Approvals and Health.
+2. Ports: from your machine, `nc -vz <vm-ip> 8000`, `9090` and `3001` must fail; 80 redirects to 443.
 3. Chaos Lab → **S1** (memory leak) and **S3** (bad deploy): both reach RESOLVED on the cloud
    (BUILD_PLAN Phase 11 acceptance).
 4. Resilience suite, on the VM (stdlib Python only, no venv needed):
@@ -227,7 +235,8 @@ is an external volume).
   containers.
 - The VM's secrets are generated on the VM (`init_env.sh`, `openssl rand`), stored in `.env` with mode
   600, and never printed by the deploy script.
-- HSTS is on; the dashboard's nginx adds CSP, `X-Frame-Options: DENY` and `nosniff`.
+- HSTS is on; the dashboard's nginx adds CSP, `X-Frame-Options: DENY` and `nosniff` (sent since
+  D-087), and the companion's nginx adds the same with its own CSP for the Flutter renderer.
 - `SENTINEL_ENV=cloud` keeps the Chaos Lab under `CHAOS_ENABLED`; a production install would use
   `SENTINEL_ENV=production`, which disables it whatever `CHAOS_ENABLED` says.
 - Let's Encrypt limits duplicate certificates (5 a week per name set); the external `caddy-data`

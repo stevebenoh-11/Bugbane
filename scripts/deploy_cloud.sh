@@ -195,7 +195,7 @@ remote_main() {
   sudo ufw --force enable >/dev/null
   log "ufw: SSH from $admin_ip only (also restrict it in your cloud provider's firewall)"
 
-  log "Starting the stack (make up with the cloud override; first build takes a few minutes)"
+  log "Starting the stack (make up with the cloud override; the first build pulls the Flutter build image, about 7 GB unpacked, and takes several minutes)"
   as_docker docker volume create sentinel-caddy-data >/dev/null
   as_docker make up # .env's COMPOSE_FILE adds docker-compose.cloud.yml
 
@@ -210,6 +210,7 @@ remote_main() {
 check DNS, ports 80/443 in the cloud firewall, and 'docker compose logs caddy'"
 
   log "Sentinel is up: https://$domain"
+  echo "  Companion app (phone): https://$domain/companion/"
   echo "  Login: the ADMIN_USERNAME / ADMIN_PASSWORD you passed, or read them on the VM with"
   echo "    grep -E '^ADMIN_(USERNAME|PASSWORD)=' $REPO_DIR/.env"
   echo "  Resilience check (on the VM): SENTINEL_URL=https://$domain python3 scripts/verify_resilience.py"

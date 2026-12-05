@@ -17,9 +17,14 @@ memory only, and refreshes every 5–15 s.
 
 ## Run
 
-`make up` starts it with the rest of the stack: open **http://127.0.0.1:3001** and sign in as on the
-dashboard. The container serves the web build and proxies `/api` to the brain on the same origin
-([nginx.conf](nginx.conf)). It is not published in the cloud deployment.
+`make up` starts it with the rest of the stack: open **http://127.0.0.1:3001** (it redirects to
+`/companion/`) and sign in as on the dashboard. The container serves the web build under
+`/companion/` and proxies `/api` to the brain on the same origin ([nginx.conf](nginx.conf)).
+
+In the cloud deployment it is at `https://<domain>/companion/`: Caddy routes that path to
+this container and everything else, `/api` included, to the dashboard (D-088,
+[deploy/Caddyfile](../deploy/Caddyfile)). The first cloud build pulls the Flutter build image
+(about 7 GB unpacked).
 
 No Flutter SDK is needed: every Flutter command runs in the pinned `ghcr.io/cirruslabs/flutter`
 image through [`scripts/flutter.sh`](../scripts/flutter.sh).

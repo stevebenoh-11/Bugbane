@@ -3,7 +3,8 @@
 
 Usage: python scripts/run_e2e.py [playwright args...]   (e.g. `e2e/smoke.spec.ts`, `-g smoke`)
 
-- Target: SENTINEL_UI_URL (default http://127.0.0.1:3000, the compose dashboard); the container
+- Target: SENTINEL_UI_URL (default http://127.0.0.1:3000, the compose dashboard) and, for
+  e2e/companion.spec.ts, SENTINEL_COMPANION_URL (default http://127.0.0.1:3001); the container
   uses the host network, so 127.0.0.1 is the WSL host.
 - Credentials: the admin account from the environment or `.env` via scripts/_auth.py. They are
   handed to the container by name only (`-e NAME`), so they never appear in a command line or log.
@@ -41,6 +42,7 @@ def main(argv: list[str]) -> int:
     image = f"mcr.microsoft.com/playwright:v{playwright_version()}-noble"
     passed = [
         "SENTINEL_UI_URL",
+        "SENTINEL_COMPANION_URL",
         "SENTINEL_E2E_USER",
         "SENTINEL_E2E_PASSWORD",
         "SENTINEL_E2E_S1",

@@ -53,7 +53,7 @@ flowchart TB
 | `prometheus` | sentinelnet, shopnet | `127.0.0.1:9090` | service discovery through the proxy (D-008, D-026) |
 | `sentinel-db` | sentinelnet | none | none |
 | `dashboard` | sentinelnet | `127.0.0.1:3000` | none; proxies `/api` and `/ws` to the brain (D-056) |
-| `companion` | sentinelnet | `127.0.0.1:3001` (not in the cloud) | none; Flutter web build, proxies `/api` to the brain (D-086) |
+| `companion` | sentinelnet (+ edgenet in the cloud) | `127.0.0.1:3001` → `/companion/`; cloud: `https://<domain>/companion/` via Caddy | none; Flutter web build, proxies `/api` to the brain (D-086, D-088) |
 | ShopLite `gateway`, `orders`, `payments`, `inventory` | shopnet | gateway only, `127.0.0.1:8080` | none |
 | `shop-db`, `redis`, `loadgen` | shopnet | none | none |
 

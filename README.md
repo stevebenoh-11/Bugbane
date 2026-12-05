@@ -81,7 +81,7 @@ Then open **http://127.0.0.1:3000** and log in as `admin` (`ADMIN_USERNAME`) wit
 password (`grep ^ADMIN_PASSWORD .env`). The brain API listens on `http://127.0.0.1:8000`;
 `/api/health` is public, everything else needs the login token ([docs/API.md](docs/API.md)).
 On a phone-sized screen, the Flutter companion at **http://127.0.0.1:3001** takes the same login
-([companion/README.md](companion/README.md)).
+([companion/README.md](companion/README.md)); in the cloud it is at `https://<domain>/companion/`.
 
 Settings worth knowing in `.env`:
 
@@ -160,7 +160,8 @@ the running stack: run one at a time.
 - One seeded admin user; viewer/operator/admin roles are in the token and enforced per route
   (D-002, D-045). Docker Compose only; the Kubernetes adapter (stretch goal) is not built.
 - The Flutter companion is verified as a web build (widget tests, Playwright on a phone viewport);
-  native Android/iOS builds were not produced, and the cloud deployment does not publish it (D-086).
+  native Android/iOS builds were not produced. Its cloud route (`/companion/` through Caddy, D-088)
+  was tested with the real Caddyfile locally, not on a cloud VM.
 - Further limits: [docs/SECURITY.md](docs/SECURITY.md#9-known-limitations) and the "Known issues" in
   [docs/PROGRESS.md](docs/PROGRESS.md).
 

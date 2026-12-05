@@ -624,10 +624,10 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   - **Accessibility:** the web build turns on Flutter's semantics tree at start-up; incident
     cards, timeline steps ("Plan: detected. …") and section headings carry explicit labels, which
     is also what the Playwright spec drives.
-  - **Cloud:** the companion is not published (`ports: !reset []`); Caddy still routes only to
-    the dashboard. Login throttling is keyed by the proxy's address (SECURITY.md limitations), so
-    the companion's nginx is a second bucket; it is loopback-only, so this changes nothing
-    reachable from outside.
+  - **Cloud:** first left unpublished (`ports: !reset []`); now served by Caddy at
+    `https://<domain>/companion/` (D-088). Login throttling is keyed by the proxy's address
+    (SECURITY.md limitations), so locally the companion's nginx is a second bucket; it is
+    loopback-only, and in the cloud the companion's `/api` calls go through the dashboard's nginx.
 - **Reason:** gives a real Flutter frontend for the mobile use case with zero risk to the
   verified dashboard, API and acceptance checks. A native Android/iOS build uses the same code
   (`--dart-define=SENTINEL_API=https://…`) but needs a local SDK and was not produced here.
@@ -644,3 +644,21 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
 - **Reason:** the documented headers are now really sent. Verified in a browser: the dashboard
   audit spec reports no CSP violations, and the companion spec finds no console errors under its
   CSP.
+
+## D-088 The companion in the cloud: `https://<domain>/companion/` through Caddy (companion)
+- **Problem:** D-086 kept the companion off the cloud VM's public edge, so the phone app could not
+  be used against the cloud demo. A `companion.<domain>` subdomain would need its own DNS record
+  for any real domain and a second Let's Encrypt certificate.
+- **Choice:** a path on the existing site. Caddy sends `/companion*` to `companion:8080` (the
+  companion joins `edgenet` in the cloud override, its own port stays unpublished) and everything
+  else to the dashboard as before. The app is built with `--base-href /companion/` and its nginx
+  serves it under `/companion/` locally too (`:3001/` redirects there, other paths are 404,
+  redirects are relative), so one image works in both places. The app calls `/api` on its own
+  origin, which in the cloud is the dashboard's route: the same proxy, login throttle and
+  headers as the dashboard. The companion keeps its own CSP (`'wasm-unsafe-eval'` only on its
+  responses); Caddy adds HSTS to both.
+- **Reason:** works with `<ip>.sslip.io` and any custom domain with no DNS or certificate change.
+  Verified with the real `deploy/Caddyfile` in a throwaway Caddy (`SENTINEL_DOMAIN=localhost`,
+  Caddy's internal CA, no ACME): `/` is the dashboard, `/companion/` the companion,
+  `/api/health` 200; the companion spec and the dashboard smoke spec pass through it. Cost: the
+  first cloud build pulls the Flutter build image (about 7 GB unpacked) onto the 40 GB VM.
