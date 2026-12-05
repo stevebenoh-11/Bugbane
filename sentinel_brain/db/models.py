@@ -441,6 +441,17 @@ class AuditLog(Base):
     hash: Mapped[str] = mapped_column(String(64), unique=True)
 
 
+class Setting(Base):
+    """Runtime settings changed through the API (migration 0004), e.g. key `autonomy_mode`."""
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSON, nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(64))
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
 class EvalRun(Base):
     __tablename__ = "eval_runs"
     __table_args__ = (
@@ -521,6 +532,7 @@ __all__ = [
     "KBEntry",
     "LLMCall",
     "Service",
+    "Setting",
     "UTCDateTime",
     "Verification",
 ]

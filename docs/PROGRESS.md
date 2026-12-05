@@ -7,7 +7,7 @@
 | 2 | Collectors, storage, catalog, dependency graph | **done** 2026-12-05 | `make verify-telemetry` 6/6, `make test` (194), `make lint` exit 0 |
 | 3 | Detection, alerts, correlation, incidents | **done** 2026-12-05 | `make verify-incidents` S9 → 0, S5 → 1 (root inventory); `make test` (382), `make lint` exit 0 |
 | 4 | Investigation, LLM RCA, grounding, fallback | **done** 2026-12-05 (real-key run pending) | `make verify-rca` S5 PASS (fallback, degraded flag); `make test` (629), `make lint` exit 0 |
-| 5 | Policy, executor, approvals, audit | not started | |
+| 5 | Policy, executor, approvals, audit | **done** 2026-12-05 | `make verify-remediation` (R1 auto restart, R2 approved rollback, R3 audit intact); `make test`, `make lint` exit 0 |
 | 6 | Verification, alternatives, knowledge base | not started | |
 | 7 | Dashboard | not started | |
 | 8 | Security hardening + injection scenario | not started | |
@@ -210,3 +210,57 @@ the main session wrote the Investigation agent, the wiring, `make verify-rca` an
 - `test_ws_sends_tick_on_connect_and_on_every_telemetry_tick` failed 3/25 times under load
   (`CancelledError` from the TestClient portal), 0/40 when idle; to investigate in Phase 7 (WebSocket
   auth touches the same code in Phase 5).
+
+### Phase 5: Policy, executor, approvals, audit (2026-12-05) — done
+**How:** contracts first (`policy/model.py`, Phase 5 settings, AppState hooks); three parallel
+sub-agents built the executor service, the policy engine + tickets + audit chain, and auth + the
+remediation repository + REST API; the main session wrote the Remediation agent, the executor client,
+the wiring and `make verify-remediation`, then verified live.
+
+**Built:**
+- **Executor** (`sentinel_executor/`, the only component with Docker write access, D-047): HMAC-signed
+  tickets (401 bad signature, 410 expired), SQLite idempotency ledger (duplicates never re-run, D-007,
+  D-049), Docker adapter over the socket (non-root + socket group), blast-radius guard
+  (`sentinel.managed=true`, 403), all catalog actions + `/simulate`; recreate clones the container's
+  wiring (D-009) and restores the old one if the new one is unhealthy.
+- **Policy** (`config/policy.yaml`, `policy/engine.py`): tiers T0–T3, forbidden and unknown actions,
+  params validated per action, managed services only, rollback only to an older known-good deployment
+  record, confidence gate 0.7, quarantined telemetry → approval, autonomy `off | suggest | auto`,
+  cooldowns, per-incident caps, per-service rate limit, max 3 attempts.
+- **Audit** (`audit/log.py`): hash chain (sha256, microsecond timestamps), single writer (asyncio lock
+  + Postgres advisory lock, D-011), `GET /api/audit`, `GET /api/audit/verify`.
+- **Remediation agent** (`agents/remediation.py`): deterministic planner (D-046) → policy → simulate →
+  auto (signed ticket → executor → VERIFYING) | approval (card: what, why, evidence, confidence, blast
+  radius, expected outcome, rollback plan, simulation; expires in 10 min → ESCALATED) | deny →
+  ESCALATED (autonomy off: recommendation only); operator deploys; deployment ledger (D-048).
+- **API + auth** (D-045): JWT login, viewer/operator/admin roles on every route and `/ws`;
+  approvals, actions, autonomy, deploy, audit endpoints; health `executor` + `autonomy_mode`;
+  WebSocket `approval.requested`, `action.executed`. Migration 0004 (`settings`).
+
+**Verified:**
+- `make lint` clean (ruff, mypy strict, dashboard); `make test`: 749 brain + 62 executor tests pass
+  (the WebSocket TestClient flake below can need one `--lf` rerun).
+- Live stack, auth enforced (`/api/incidents` without a token → 401), health `executor: ok`,
+  `autonomy_mode: auto`; `make verify-telemetry` 6/6 with auth.
+- `make verify-remediation` **3/3**:
+  - R1: orders crash → INC-0006 crash → `restart_service(orders)` T1 auto, signed ticket TKT-1ad5b8ae →
+    succeeded, orders running, VERIFYING → RESOLVED after 120 s quiet; 31 s fault → fixed.
+  - R2: payments v2 → INC-0007 → APR-0001 `rollback_deployment(payments → v1)` T2; held 20 s with
+    payments still `shoplite:v2` and the action pending; approved → executor recreated payments on
+    `shoplite:v1`, action succeeded; 57 s total.
+  - R3: audit chain intact, 25 entries (brain.started, deployment.*, plan.created, policy.decision,
+    approval.*, action.executed, incident.transition).
+
+**Fixed during verification:**
+- Monitor ticks crashed once a VERIFYING incident went quiet (`timedelta` formatted with `:.0f`), so
+  incidents stayed VERIFYING; fixed + regression test (`test_verifying_incident_resolves_...`).
+- A `notify_oncall` plan now escalates instead of going to VERIFYING (nothing was fixed).
+
+**Known issues:**
+- R2's fallback RCA labelled the bad deploy `crash` (payments v2 exits), not `bad_deployment`; the
+  planner still chose the rollback because the deployment ledger has an older known-good version.
+  Revisit with the real-key RCA and the KB in Phase 6.
+- Real-key RCA not run yet: needs `ant auth login` (or `ANTHROPIC_API_KEY` in `.env`), then
+  `make verify-rca`.
+- WebSocket TestClient tests flake under load (CancelledError); Phase 7 hardening.
+- Executor response details deviate slightly from the first API draft (D-049).

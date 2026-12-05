@@ -56,6 +56,7 @@ certifi==2026.11.20
     #   -c demo-app/loadgen/requirements.lock
     #   -c demo-app/service/requirements.lock
     #   -c sentinel_brain/requirements.lock
+    #   -c sentinel_executor/requirements.lock
     #   httpcore
     #   httpx
 click==8.5.1
@@ -103,6 +104,7 @@ httpcore==1.0.9
     #   -c demo-app/loadgen/requirements.lock
     #   -c demo-app/service/requirements.lock
     #   -c sentinel_brain/requirements.lock
+    #   -c sentinel_executor/requirements.lock
     #   httpx
 httpcore2==2.18.0
     # via
@@ -120,9 +122,11 @@ httpx==0.29.0
     #   -c demo-app/loadgen/requirements.lock
     #   -c demo-app/service/requirements.lock
     #   -c sentinel_brain/requirements.lock
+    #   -c sentinel_executor/requirements.lock
     #   -r demo-app/loadgen/requirements.in
     #   -r demo-app/service/requirements.in
     #   -r sentinel_brain/requirements.in
+    #   -r sentinel_executor/requirements.in
 httpx2==2.18.0
     # via
     #   -c sentinel_brain/requirements.lock
@@ -203,6 +207,10 @@ pydantic-core==2.50.5
     #   pydantic
 pygments==2.21.0
     # via pytest
+pyjwt==2.15.1
+    # via
+    #   -c sentinel_brain/requirements.lock
+    #   -r sentinel_brain/requirements.in
 pytest==9.2.0
     # via
     #   -r requirements-dev.in

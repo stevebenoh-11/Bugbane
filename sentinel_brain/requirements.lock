@@ -73,6 +73,8 @@ pydantic==2.14.4
     #   fastapi
 pydantic-core==2.50.5
     # via pydantic
+pyjwt==2.15.1
+    # via -r sentinel_brain/requirements.in
 python-dotenv==1.2.4
     # via uvicorn
 pyyaml==6.0.4

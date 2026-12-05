@@ -15,6 +15,7 @@ from sentinel_brain.bus import EventBus
 from sentinel_brain.catalog import Catalog
 from sentinel_brain.collectors.store import TelemetryStore
 from sentinel_brain.correlation.graph import BlastRadius
+from sentinel_brain.policy.model import AuditReader, RemediationService, RemediationStore
 from sentinel_brain.settings import BrainSettings
 
 if TYPE_CHECKING:  # incident_repo imports iso_z from here
@@ -51,6 +52,11 @@ class AppState:
     # deterministic fallback (None -> false).
     llm_status: Callable[[], str] | None = None
     degraded_mode: Callable[[], bool] | None = None
+    # Phase 5 (None until started; endpoints then answer 503 dependency_unavailable):
+    # approvals/actions/deploy/autonomy go through `remediation`; reads use `remediation_store`.
+    remediation: RemediationService | None = None
+    remediation_store: RemediationStore | None = None
+    audit: AuditReader | None = None
 
 
 def require_repo(state: AppState) -> IncidentRepo:

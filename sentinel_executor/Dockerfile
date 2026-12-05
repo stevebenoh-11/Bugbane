@@ -11,9 +11,15 @@ COPY requirements.lock /tmp/requirements.lock
 RUN pip install -r /tmp/requirements.lock
 
 COPY . /app/sentinel_executor
-# Non-root for now. Phase 5 mounts docker.sock and grants only the socket's group.
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin sentinel
+# Non-root. Docker access comes only from the mounted docker.sock plus the socket's group
+# (compose `group_add`). /data holds the idempotency ledger (named volume, D-007): created here
+# and owned by the runtime user so a fresh volume inherits that ownership.
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin sentinel \
+    && mkdir -p /data \
+    && chown sentinel:sentinel /data
 USER sentinel
+VOLUME ["/data"]
 
 EXPOSE 8100
-CMD ["uvicorn", "sentinel_executor.main:app", "--host", "0.0.0.0", "--port", "8100"]
+# --factory: settings are read at startup; a missing/placeholder EXECUTOR_SHARED_SECRET stops it.
+CMD ["uvicorn", "--factory", "sentinel_executor.main:create_app", "--host", "0.0.0.0", "--port", "8100"]

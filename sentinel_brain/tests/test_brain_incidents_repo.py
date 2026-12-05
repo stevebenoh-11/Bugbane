@@ -149,7 +149,7 @@ async def test_migration_0002_adds_timeline_table_and_root_candidates(tmp_path: 
     await asyncio.to_thread(to_0001)
     assert await asyncio.to_thread(current_revision, url) == "0001"
     await asyncio.to_thread(upgrade_to_head, url)
-    assert await asyncio.to_thread(current_revision, url) == "0003"
+    assert await asyncio.to_thread(current_revision, url) == "0004"
 
     engine = create_engine(url)
     try:

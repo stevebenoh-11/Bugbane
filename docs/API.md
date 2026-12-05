@@ -656,11 +656,15 @@ sorts keys and uses `(",", ":")` separators with UTF-8.
 Request: `{"ticket": <ticket>, "signature": "<hex>"}`. Response `200`:
 ```json
 {"ticket_id": "TKT-6f1c2a9e", "idempotency_key": "INC-0004:PLAN-0005:0", "status": "succeeded",
- "result": {"container": "sentinel-orders-1"}, "started_at": "…", "finished_at": "…"}
+ "result": {"containers": ["sentinel-orders-1"]}, "started_at": "…", "finished_at": "…"}
 ```
 `status`: `succeeded` | `failed` | `duplicate` (key already processed: stored result returned, nothing
-re-executed; D-007). Errors: `401 bad_signature`, `410 ticket_expired`, `403 unmanaged_target` (no
-`sentinel.managed=true` label), `422 validation_error` (unknown action or bad params).
+re-executed; D-007). A duplicate also carries `original_status` (`succeeded` | `failed` |
+`in_progress`) and the first run's `result`/`error`; a key left `in_progress` by a crash is never
+re-run. A `failed` run adds an `error` string. `result` is per action (D-049). Errors: `401
+bad_signature`, `410 ticket_expired`, `403 unmanaged_target` (no `sentinel.managed=true` label),
+`422 validation_error` (unknown action, bad params, replica/memory limits), `404 not_found`. A 4xx
+means nothing ran and nothing was recorded.
 
 ### `POST /simulate`
 Same request. Response `200`:

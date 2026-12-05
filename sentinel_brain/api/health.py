@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import Literal, cast
+from typing import Final, Literal, cast
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
@@ -11,8 +12,12 @@ from pydantic import BaseModel
 from sentinel_brain import __version__
 from sentinel_brain.api.state import AppState, baseline_progress
 from sentinel_brain.db.session import ping
+from sentinel_brain.policy.model import AutonomyMode
+from sentinel_brain.settings import AUTONOMY_MODES
 
 log = logging.getLogger(__name__)
+
+HEALTH_CALL_TIMEOUT_S: Final = 2.0  # health must stay fast even when the executor hangs
 
 OverallStatus = Literal["ok", "degraded", "down"]
 ComponentStatus = Literal["ok", "degraded", "down", "disabled", "unknown"]
@@ -29,12 +34,43 @@ class HealthResponse(BaseModel):
     status: OverallStatus
     version: str
     components: dict[str, ComponentStatus]
+    autonomy_mode: AutonomyMode | None = None
     degraded_mode: bool = False
     baseline: Baseline | None = None
 
 
 def as_component(value: str | None) -> ComponentStatus:
     return cast(ComponentStatus, value) if value in _RANK else "unknown"
+
+
+async def executor_component(state: AppState) -> ComponentStatus:
+    """`ok` | `down` | `disabled` from the remediation service; `unknown` before it is wired or
+    when it cannot report. A slow executor counts as `down`. Never raises."""
+    if state.remediation is None:
+        return "unknown"
+    try:
+        async with asyncio.timeout(HEALTH_CALL_TIMEOUT_S):
+            return as_component(await state.remediation.executor_status())
+    except TimeoutError:
+        return "down"
+    except Exception:
+        log.exception("executor status check failed")
+        return "unknown"
+
+
+async def autonomy_mode(state: AppState) -> AutonomyMode:
+    """The effective autonomy mode (DB setting via the remediation service), else the configured
+    `AUTONOMY_MODE`. Never raises."""
+    fallback = state.settings.autonomy_mode
+    if state.remediation is not None:
+        try:
+            async with asyncio.timeout(HEALTH_CALL_TIMEOUT_S):
+                mode: str = (await state.remediation.autonomy()).mode
+            if mode in AUTONOMY_MODES:
+                return cast(AutonomyMode, mode)
+        except Exception as exc:
+            log.warning("autonomy mode unavailable for /api/health: %s", type(exc).__name__)
+    return cast(AutonomyMode, fallback) if fallback in AUTONOMY_MODES else "auto"
 
 
 def llm_component(state: AppState) -> ComponentStatus:
@@ -76,8 +112,12 @@ async def get_health(request: Request) -> HealthResponse:
     components: dict[str, ComponentStatus] = {"brain": "ok"}
     baseline: Baseline | None = None
     degraded = False
+    mode: AutonomyMode | None = None
     state = getattr(request.app.state, "sentinel", None)
     if isinstance(state, AppState):
+        components["executor"], mode = await asyncio.gather(
+            executor_component(state), autonomy_mode(state)
+        )
         engine = getattr(getattr(request.app.state, "runtime", None), "engine", None)
         if not state.settings.db_url:
             components["db"] = "disabled"
@@ -101,6 +141,7 @@ async def get_health(request: Request) -> HealthResponse:
         status=overall(components),
         version=__version__,
         components=components,
+        autonomy_mode=mode,
         degraded_mode=degraded,
         baseline=baseline,
     )

@@ -7,18 +7,31 @@ annotated-types==0.8.0
 anyio==4.16.0
     # via
     #   fastapi
+    #   httpx
     #   starlette
     #   watchfiles
+certifi==2026.11.20
+    # via
+    #   httpcore
+    #   httpx
 click==8.5.1
     # via uvicorn
 fastapi==0.165.1
     # via -r sentinel_executor/requirements.in
 h11==0.16.0
-    # via uvicorn
+    # via
+    #   httpcore
+    #   uvicorn
+httpcore==1.0.9
+    # via httpx
 httptools==0.9.0
     # via uvicorn
+httpx==0.29.0
+    # via -r sentinel_executor/requirements.in
 idna==3.21
-    # via anyio
+    # via
+    #   anyio
+    #   httpx
 opentelemetry-api==1.46.1
     # via fastapi
 pydantic==2.14.4

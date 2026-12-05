@@ -19,6 +19,7 @@ from typing import Annotated, Any, Final
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 
+from sentinel_brain.api.auth import ws_user
 from sentinel_brain.api.services import build_service_items
 from sentinel_brain.api.state import AppState, get_ws_state, iso_z
 from sentinel_brain.bus import Event, Subscription
@@ -29,9 +30,17 @@ log = logging.getLogger(__name__)
 TELEMETRY_TICK: Final = "telemetry.tick"
 METRICS_TICK: Final = "metrics.tick"
 # Bus events forwarded to clients as-is (docs/API.md "WebSocket").
-FORWARDED_EVENTS: Final = ("anomaly.new", "incident.created", "incident.updated", "agent.trace")
+FORWARDED_EVENTS: Final = (
+    "anomaly.new",
+    "incident.created",
+    "incident.updated",
+    "agent.trace",
+    "approval.requested",
+    "action.executed",
+)
 # Ticks are coalesced, so the queue mostly buffers bursts of anomaly/incident events.
 CLIENT_QUEUE_SIZE: Final = 64
+WS_POLICY_VIOLATION: Final = 1008  # close code for a missing/invalid token
 
 router = APIRouter(tags=["ws"])
 
@@ -122,8 +131,13 @@ async def _wait_for_disconnect(websocket: WebSocket) -> None:
 async def ws_endpoint(
     websocket: WebSocket, state: Annotated[AppState, Depends(get_ws_state)]
 ) -> None:
-    # Connections are accepted without credentials for now; Phase 5 (decision D-010) validates the
-    # JWT passed as the `token` query parameter here and closes with 1008 when it is invalid.
+    # The JWT comes as `?token=` (browsers cannot set headers on WebSockets). Checked before
+    # subscribing or accepting: an invalid token is refused with 1008 (policy violation) and never
+    # sees a message. With auth disabled (D-045) `ws_user` returns the admin user.
+    if ws_user(websocket) is None:
+        with contextlib.suppress(RuntimeError, OSError):
+            await websocket.close(code=WS_POLICY_VIOLATION)
+        return
     # Subscribe before accepting, so no event published right after the handshake is missed.
     sub = state.bus.subscribe(TELEMETRY_TICK, *FORWARDED_EVENTS, maxsize=CLIENT_QUEUE_SIZE)
     tasks: list[asyncio.Task[None]] = []

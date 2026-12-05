@@ -2,3 +2,5 @@
 fastapi
 uvicorn[standard]
 pydantic>=2
+# Phase 5: Docker Engine API over the unix socket, ShopLite admin API
+httpx

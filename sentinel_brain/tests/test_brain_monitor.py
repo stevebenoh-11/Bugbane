@@ -172,3 +172,44 @@ async def test_start_closes_anomalies_left_open_by_a_previous_run(tmp_path: Path
         finally:
             await monitor.stop()
         assert monitor.status() == "down"
+
+
+async def test_verifying_incident_resolves_once_symptoms_stay_quiet(tmp_path: Path) -> None:
+    """D-046 interim verification: a remediated (VERIFYING) incident resolves after 120 s quiet."""
+    catalog = load_catalog(DEFAULT_SERVICES_PATH)
+    world = World()
+    bus = EventBus(clock=lambda: world.now)
+    state = AppState(
+        settings=BrainSettings.from_env({}), catalog=catalog, store=world.store, bus=bus
+    )
+    engine = DetectionEngine(load_detection_config(DEFAULT_DETECTION_PATH), catalog)
+    async with migrated_repo(tmp_path) as repo:
+        monitor = MonitorAgent(
+            engine=engine, repo=repo, catalog=catalog, store=world.store, bus=bus, state=state
+        )
+
+        async def step(n: int) -> None:
+            for _ in range(n):
+                world.tick()
+                await monitor.on_tick(world.now)
+
+        await step(48)
+        world.p95_override["inventory"] = 812.0
+        await step(6)
+        incidents, total = await repo.list_incidents(
+            states=None, sort="opened_at", limit=50, offset=0
+        )
+        assert total == 1
+        pk = int(incidents[0].id.split("-")[1])
+        for to in ("INVESTIGATING", "DIAGNOSED", "REMEDIATING", "VERIFYING"):
+            await repo.transition(pk, to, world.now, f"test: {to}")
+
+        world.p95_override.clear()
+        await step(60)
+        assert monitor.last_error is None
+        detail = await repo.incident_detail(pk)
+        assert detail is not None
+        assert detail.state == "RESOLVED"
+        assert detail.timeline[-1].message == (
+            "verified: symptoms quiet for 120 s after remediation"
+        )

@@ -1,2 +1,101 @@
-# Action tiers, limits, cooldowns, approvals (BUILD_PLAN 8.6)
-# Populated in Phase 5. See docs/BUILD_PLAN.md.
+# Action tiers, limits, cooldowns, approvals (BUILD_PLAN 8.6).
+# Loaded by sentinel_brain/policy/config.py (POLICY_CONFIG overrides the path); an unknown action
+# name, a bad tier or a missing catalog action makes the brain refuse to start.
+#
+# Tiers:
+#   T0  always automatic, in every autonomy mode (harmless: notifications)
+#   T1  automatic in `auto` mode when the RCA confidence >= confidence_gate and the incident has no
+#       quarantined telemetry; otherwise it needs an approval
+#   T2  always needs a human approval (unless an operator asked for it directly)
+#   T3  forbidden: never executed (the `forbidden` list below, and anything not in the catalog)
+#
+# Autonomy mode (kill switch, PUT /api/settings/autonomy): off = recommend only, suggest = every
+# non-T0 action needs approval, auto = tiers apply. Operator requests (deploy, undo) are still fully
+# validated but need no second approval.
+version: 1
+
+# T1 actions run automatically only at/above this final RCA confidence.
+confidence_gate: 0.7
+
+# Remediation attempts per incident (T1+ actions; T0 notify_oncall is exempt so escalation works).
+max_attempts_per_incident: 3
+
+# Per-service rate limit: at most `max_actions` actions (any catalog action) on one service within
+# `window_s` seconds, counting every ledger row that was not denied.
+rate_limit:
+  max_actions: 5
+  window_s: 600
+
+# Replica bounds enforced on scale_out / scale_in.
+scale:
+  min_replicas: 1
+  max_replicas: 4
+
+# Tier T3: never allowed, whatever the mode, origin or confidence. These names are refused with a
+# policy_denial security event; any other name outside the catalog is refused as unknown_action.
+forbidden:
+  - delete_volume
+  - drop_database
+  - exec_shell
+  - change_auth
+  - delete_container
+  - prune
+
+# One entry per catalog action (sentinel_brain/policy/model.py ACTION_NAMES); all are required.
+#   tier             T0..T3 (T3 here disables the action)
+#   reversible_by    inverse catalog action used by POST /api/actions/{id}/undo (null: none)
+#   cooldown_s       the same action on the same service is refused for this long after it ran
+#   max_per_incident the same action at most this many times per incident (null: no cap)
+#   operator_only    only an operator may request it (the planner/LLM never can)
+actions:
+  restart_service:
+    tier: T1
+    reversible_by: null
+    cooldown_s: 120
+    max_per_incident: 3
+  scale_out:
+    tier: T1
+    reversible_by: scale_in
+    cooldown_s: 60
+    max_per_incident: 3
+  scale_in:
+    tier: T2
+    reversible_by: scale_out
+    cooldown_s: 60
+    max_per_incident: 3
+  increase_memory_limit:
+    tier: T1
+    reversible_by: null  # "revert limit": no catalog action lowers a memory limit
+    cooldown_s: 120
+    max_per_incident: 2
+  isolate_service:
+    tier: T2
+    reversible_by: unisolate_service
+    cooldown_s: 60
+    max_per_incident: 2
+  unisolate_service:
+    tier: T1
+    reversible_by: isolate_service
+    cooldown_s: 30
+    max_per_incident: 2
+  rollback_deployment:
+    tier: T2
+    reversible_by: deploy  # redeploy the version that ran before the rollback
+    cooldown_s: 300
+    max_per_incident: 1
+  flush_cache:
+    tier: T2
+    reversible_by: null
+    cooldown_s: 300
+    max_per_incident: 1
+  notify_oncall:
+    tier: T0
+    reversible_by: null
+    cooldown_s: 0
+    max_per_incident: null
+  deploy:
+    tier: T2
+    reversible_by: null
+    cooldown_s: 0
+    max_per_incident: null
+    operator_only: true

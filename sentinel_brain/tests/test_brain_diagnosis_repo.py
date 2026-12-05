@@ -155,7 +155,7 @@ async def test_migration_0003_from_0002_keeps_rows(tmp_path: Path) -> None:
 
     await asyncio.to_thread(to_0002)
     await asyncio.to_thread(upgrade_to_head, url)
-    assert await asyncio.to_thread(current_revision, url) == "0003"
+    assert await asyncio.to_thread(current_revision, url) == "0004"
     engine = create_engine(url)
     try:
         async with engine.connect() as conn:

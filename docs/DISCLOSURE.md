@@ -42,6 +42,7 @@ never executes anything.
 | aiosqlite | SQLite driver for DB tests (Phase 2, dev only) | MIT |
 | websockets | WebSocket server (via uvicorn[standard]) and the Phase 2 acceptance client | BSD-3-Clause |
 | anthropic (Anthropic Python SDK, + httpx2) | Claude API client for the Investigator and Diagnoser (Phase 4) | MIT |
+| PyJWT | HS256 login tokens for the brain API (Phase 5) | MIT |
 
 ## Frontend (dashboard)
 | Package | Use | Licence |

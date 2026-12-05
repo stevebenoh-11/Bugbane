@@ -13,12 +13,12 @@ Faults are always reset after each scenario. Takes ~4 min per scenario (S1 up to
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 import time
-import urllib.request
 from typing import Any
+
+import _auth
 
 BRAIN = "http://127.0.0.1:8000"
 EXPECT: dict[str, tuple[str, str]] = {
@@ -33,8 +33,7 @@ TERMINAL = {"RESOLVED", "ESCALATED", "FAILED"}
 
 
 def get(path: str) -> Any:
-    with urllib.request.urlopen(BRAIN + path, timeout=10) as resp:
-        return json.load(resp)
+    return _auth.get_json(BRAIN, path)
 
 
 def chaos(*args: str) -> None:

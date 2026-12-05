@@ -11,7 +11,11 @@ CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"  # /app/config in
 DEFAULT_SERVICES_PATH = CONFIG_DIR / "services.yaml"
 DEFAULT_DETECTION_PATH = CONFIG_DIR / "detection.yaml"
 DEFAULT_LLM_CONFIG_PATH = CONFIG_DIR / "llm.yaml"
+DEFAULT_POLICY_PATH = CONFIG_DIR / "policy.yaml"
 LLM_PROVIDERS = ("anthropic", "ollama", "mock", "none", "broken")
+AUTONOMY_MODES = ("off", "suggest", "auto")
+# Placeholder values from .env.example: treated as "not set" (a real deployment must generate them).
+_PLACEHOLDER_SECRETS = frozenset({"", "change-me"})
 
 
 class SettingsError(ValueError):
@@ -25,6 +29,12 @@ def _bool(value: str) -> bool:
     if lowered in {"0", "false", "no", "off", ""}:
         return False
     raise SettingsError(f"not a boolean: {value!r}")
+
+
+def _secret(value: str | None) -> str | None:
+    """A secret from the environment, or None when unset or still the .env.example placeholder."""
+    v = (value or "").strip()
+    return None if v in _PLACEHOLDER_SECRETS else v
 
 
 def docker_base_url(docker_host: str) -> str:
@@ -57,12 +67,36 @@ class BrainSettings:
     llm_daily_budget_usd: float = 5.0
     llm_config_path: Path = DEFAULT_LLM_CONFIG_PATH  # price table, timeouts, budgets
     llm_fixtures_dir: Path | None = None  # MockProvider fixtures (LLM_FIXTURES_DIR)
+    # Phase 5: auth (D-010), executor, policy. Secrets: never logged, never repr'd.
+    sentinel_env: str = "local"  # local | cloud
+    jwt_secret: str | None = None
+    admin_username: str = "admin"
+    admin_password: str | None = None
+    token_ttl_s: int = 28800
+    executor_url: str = "http://sentinel-executor:8100"
+    executor_shared_secret: str | None = None
+    autonomy_mode: str = "auto"  # initial mode; the DB setting wins once someone changes it
+    policy_path: Path = DEFAULT_POLICY_PATH
+    approval_ttl_s: int = 600
+    ticket_ttl_s: int = 300
+
+    @property
+    def auth_enabled(self) -> bool:
+        """Login is enforced when a JWT secret and an admin password are configured (D-045).
+        Without them (unit tests, bare dev runs) every request acts as the admin user."""
+        return bool(self.jwt_secret and self.admin_password)
+
+    @property
+    def executor_enabled(self) -> bool:
+        return bool(self.executor_shared_secret)
 
     def __repr__(self) -> str:  # keep the API key out of logs and tracebacks
         key = "set" if self.anthropic_api_key else "unset"
         return (
             f"BrainSettings(db={'set' if self.db_url else 'unset'}, llm={self.llm_provider}, "
-            f"rca_model={self.llm_model_rca}, anthropic_api_key={key})"
+            f"rca_model={self.llm_model_rca}, anthropic_api_key={key}, "
+            f"auth={'on' if self.auth_enabled else 'off'}, "
+            f"executor={'on' if self.executor_enabled else 'off'}, autonomy={self.autonomy_mode})"
         )
 
     @classmethod
@@ -78,6 +112,14 @@ class BrainSettings:
         if budget < 0:
             raise SettingsError("LLM_DAILY_BUDGET_USD must be >= 0")
         fixtures = e.get("LLM_FIXTURES_DIR") or None
+        sentinel_env = (e.get("SENTINEL_ENV") or "local").strip().lower()
+        autonomy = (e.get("AUTONOMY_MODE") or "auto").strip().lower()
+        if autonomy not in AUTONOMY_MODES:
+            raise SettingsError(f"AUTONOMY_MODE must be one of {AUTONOMY_MODES}, got {autonomy!r}")
+        jwt_secret = _secret(e.get("JWT_SECRET"))
+        admin_password = _secret(e.get("ADMIN_PASSWORD"))
+        if sentinel_env == "cloud" and not (jwt_secret and admin_password):
+            raise SettingsError("SENTINEL_ENV=cloud requires JWT_SECRET and ADMIN_PASSWORD")
         return cls(
             db_url=e.get("SENTINEL_DB_URL") or None,
             prometheus_url=e.get("PROMETHEUS_URL", "http://prometheus:9090").rstrip("/"),
@@ -99,4 +141,15 @@ class BrainSettings:
             llm_daily_budget_usd=budget,
             llm_config_path=Path(e.get("LLM_CONFIG", str(DEFAULT_LLM_CONFIG_PATH))),
             llm_fixtures_dir=Path(fixtures) if fixtures else None,
+            sentinel_env=sentinel_env,
+            jwt_secret=jwt_secret,
+            admin_username=(e.get("ADMIN_USERNAME") or "admin").strip(),
+            admin_password=admin_password,
+            token_ttl_s=int(e.get("TOKEN_TTL_S", "28800")),
+            executor_url=(e.get("EXECUTOR_URL") or "http://sentinel-executor:8100").rstrip("/"),
+            executor_shared_secret=_secret(e.get("EXECUTOR_SHARED_SECRET")),
+            autonomy_mode=autonomy,
+            policy_path=Path(e.get("POLICY_CONFIG", str(DEFAULT_POLICY_PATH))),
+            approval_ttl_s=int(e.get("APPROVAL_TTL_S", "600")),
+            ticket_ttl_s=int(e.get("TICKET_TTL_S", "300")),
         )

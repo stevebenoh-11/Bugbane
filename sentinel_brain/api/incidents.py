@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from sentinel_brain.agents.state_machine import INCIDENT_STATES
+from sentinel_brain.api.auth import require_viewer
 from sentinel_brain.api.errors import ApiError
 from sentinel_brain.api.ids import parse_id
 from sentinel_brain.api.state import AppState, get_state, require_repo
@@ -31,7 +32,7 @@ DEFAULT_LIMIT: Final = 50
 MAX_LIMIT: Final = 500
 SORTS: Final[dict[str, IncidentSort]] = {"priority": "priority", "opened_at": "opened_at"}
 
-router = APIRouter(prefix="/api", tags=["incidents"])
+router = APIRouter(prefix="/api", tags=["incidents"], dependencies=[Depends(require_viewer)])
 
 StateDep = Annotated[AppState, Depends(get_state)]
 LimitQ = Annotated[int, Query(ge=1, le=MAX_LIMIT)]

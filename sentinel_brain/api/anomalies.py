@@ -7,11 +7,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
+from sentinel_brain.api.auth import require_viewer
 from sentinel_brain.api.incidents import DEFAULT_LIMIT, LimitQ, OffsetQ, repo_errors
 from sentinel_brain.api.state import AppState, get_state, require_repo
 from sentinel_brain.db.incident_repo import AnomalyOut
 
-router = APIRouter(prefix="/api", tags=["anomalies"])
+router = APIRouter(prefix="/api", tags=["anomalies"], dependencies=[Depends(require_viewer)])
 
 
 class AnomalyList(BaseModel):

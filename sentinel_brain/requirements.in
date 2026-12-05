@@ -11,3 +11,5 @@ pyyaml
 drain3
 # Phase 4: LLM layer (Anthropic Messages API; the Ollama provider uses httpx)
 anthropic
+# Phase 5: login tokens (HS256 JWT)
+pyjwt

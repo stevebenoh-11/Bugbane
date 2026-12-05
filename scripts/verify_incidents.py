@@ -9,12 +9,12 @@ Faults and the load profile are always reset at the end. Takes about 7 minutes.
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 import time
-import urllib.request
 from typing import Any
+
+import _auth
 
 BRAIN = "http://127.0.0.1:8000"
 S9_SECONDS = 180
@@ -23,8 +23,7 @@ S5_SETTLE_S = 60
 
 
 def get(path: str) -> Any:
-    with urllib.request.urlopen(BRAIN + path, timeout=10) as resp:
-        return json.load(resp)
+    return _auth.get_json(BRAIN, path)
 
 
 def chaos(*args: str) -> None:

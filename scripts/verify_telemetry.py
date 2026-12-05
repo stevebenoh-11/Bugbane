@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import _auth
 import websockets
 
 BRAIN = "http://127.0.0.1:8000"
@@ -52,8 +53,7 @@ class Check:
 
 
 def get(path: str) -> Any:
-    with urllib.request.urlopen(BRAIN + path, timeout=10) as resp:
-        return json.load(resp)
+    return _auth.get_json(BRAIN, path)
 
 
 def check_health() -> Check:
@@ -131,7 +131,7 @@ def check_404_envelope() -> Check:
 
 
 async def _ws_tick() -> dict[str, Any]:
-    async with websockets.connect(WS_URL, open_timeout=5) as ws:
+    async with websockets.connect(_auth.ws_url(WS_URL, BRAIN), open_timeout=5) as ws:
         while True:
             msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=12))
             if msg.get("type") == "metrics.tick":

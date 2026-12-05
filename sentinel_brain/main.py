@@ -1,8 +1,9 @@
 """ASGI entry point for sentinel-brain.
 
-Startup: settings -> catalog -> DB migrate + catalog sync -> LLM gateway -> Investigation agent
-(evidence, LLM RCA, grounding, fallback) -> Monitor agent (detection, correlation, incidents) ->
-collectors -> API routers.
+Startup: settings -> catalog -> DB migrate + catalog sync (+ remediation store, audit chain) -> LLM
+gateway -> Remediation agent (policy engine, executor client) -> Investigation agent (evidence, LLM
+RCA, grounding, fallback; CONCLUSIVE -> remediation) -> Monitor agent (detection, correlation,
+incidents) -> collectors -> API routers (JWT auth, D-045).
 """
 
 from __future__ import annotations
@@ -20,14 +21,24 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sentinel_brain import __version__
 from sentinel_brain.agents.investigation import InvestigationAgent
 from sentinel_brain.agents.monitor import MonitorAgent
+from sentinel_brain.agents.remediation import RemediationAgent
+from sentinel_brain.api.actions import router as actions_router
 from sentinel_brain.api.anomalies import router as anomalies_router
+from sentinel_brain.api.approvals import router as approvals_router
+from sentinel_brain.api.audit import router as audit_router
+from sentinel_brain.api.auth import log_auth_mode
+from sentinel_brain.api.auth import router as auth_router
+from sentinel_brain.api.deploy import router as deploy_router
 from sentinel_brain.api.errors import install_error_handlers
 from sentinel_brain.api.graph import router as graph_router
 from sentinel_brain.api.health import router as health_router
 from sentinel_brain.api.incidents import router as incidents_router
+from sentinel_brain.api.remediation_common import action_out, approval_out
 from sentinel_brain.api.services import router as services_router
+from sentinel_brain.api.settings import router as settings_router
 from sentinel_brain.api.state import AppState
 from sentinel_brain.api.ws import router as ws_router
+from sentinel_brain.audit.log import HashChainAuditLog
 from sentinel_brain.bus import EventBus
 from sentinel_brain.catalog import load_catalog
 from sentinel_brain.collectors.runner import CollectorRunner, build_runner
@@ -36,6 +47,7 @@ from sentinel_brain.correlation.changes import ChangeTracker
 from sentinel_brain.db.catalog_sync import sync_catalog
 from sentinel_brain.db.incident_repo import IncidentRepo
 from sentinel_brain.db.migrate import upgrade_to_head
+from sentinel_brain.db.remediation_repo import RemediationRepo
 from sentinel_brain.db.session import create_engine, make_sessionmaker
 from sentinel_brain.detection.config import load_detection_config
 from sentinel_brain.detection.engine import DetectionEngine
@@ -43,6 +55,10 @@ from sentinel_brain.investigation.trace import RepoTraceSink
 from sentinel_brain.llm.client import LLMClient
 from sentinel_brain.llm.factory import build_gateway
 from sentinel_brain.llm.gateway import LLMCallRecord
+from sentinel_brain.policy.config import load_policy_config
+from sentinel_brain.policy.engine import RulePolicyEngine
+from sentinel_brain.policy.executor_client import HttpExecutorClient
+from sentinel_brain.policy.model import AutonomyMode
 from sentinel_brain.settings import BrainSettings
 
 log = logging.getLogger("sentinel_brain")
@@ -58,6 +74,9 @@ class Runtime:
     monitor: MonitorAgent | None = None
     gateway: LLMClient | None = None
     investigation: InvestigationAgent | None = None
+    remediation: RemediationAgent | None = None
+    executor: HttpExecutorClient | None = None
+    audit: HashChainAuditLog | None = None
 
 
 async def _start_db(state: AppState, runtime: Runtime) -> None:
@@ -71,6 +90,9 @@ async def _start_db(state: AppState, runtime: Runtime) -> None:
         sessionmaker = make_sessionmaker(runtime.engine)
         written = await sync_catalog(sessionmaker, state.catalog)
         state.repo = IncidentRepo(sessionmaker)
+        state.remediation_store = RemediationRepo(sessionmaker)
+        runtime.audit = HashChainAuditLog(sessionmaker)
+        state.audit = runtime.audit
         log.info("database migrated; catalog synced (%d rows written)", written)
     except Exception:
         # Keep serving telemetry without persistence; /api/health reports the db component (G15).
@@ -106,6 +128,9 @@ async def _start_monitor(state: AppState, runtime: Runtime) -> None:
             trace=RepoTraceSink(state.repo, state.bus),
         )
         investigation = runtime.investigation
+        remediation = await _start_remediation(state, runtime, tracker)
+        if remediation is not None:
+            investigation.on_diagnosed = remediation.schedule
         state.degraded_mode = lambda: investigation.degraded_mode
         on_created = investigation.schedule
     engine = DetectionEngine(load_detection_config(state.settings.detection_path), state.catalog)
@@ -121,6 +146,54 @@ async def _start_monitor(state: AppState, runtime: Runtime) -> None:
     )
     await runtime.monitor.start()
     log.info("Monitor agent started (investigation %s)", "on" if on_created else "off")
+
+
+async def _start_remediation(
+    state: AppState, runtime: Runtime, tracker: ChangeTracker
+) -> RemediationAgent | None:
+    """Policy engine + executor client + audit chain + Remediation agent (Phase 5)."""
+    settings = state.settings
+    if state.repo is None or state.remediation_store is None or runtime.audit is None:
+        return None
+    engine = RulePolicyEngine(load_policy_config(settings.policy_path))
+    if settings.executor_shared_secret:
+        runtime.executor = HttpExecutorClient(
+            settings.executor_url, settings.executor_shared_secret
+        )
+    else:
+        log.warning("EXECUTOR_SHARED_SECRET not set: actions are planned but never executed")
+    mode: AutonomyMode = "auto"
+    if settings.autonomy_mode in ("off", "suggest"):
+        mode = "off" if settings.autonomy_mode == "off" else "suggest"
+    agent = RemediationAgent(
+        repo=state.repo,
+        store=state.remediation_store,
+        engine=engine,
+        executor=runtime.executor,
+        audit=runtime.audit,
+        bus=state.bus,
+        catalog=state.catalog,
+        telemetry=state.store,
+        tracker=tracker,
+        trace=RepoTraceSink(state.repo, state.bus),
+        approval_json=lambda row: approval_out(row).model_dump(mode="json"),
+        action_json=lambda row: action_out(row).model_dump(mode="json"),
+        default_autonomy=mode,
+        approval_ttl_s=settings.approval_ttl_s,
+        ticket_ttl_s=settings.ticket_ttl_s,
+    )
+    await agent.start()
+    await runtime.audit.append(
+        "system", "brain.started", {"autonomy_mode": (await agent.autonomy()).mode}
+    )
+    runtime.remediation = agent
+    state.remediation = agent
+    log.info(
+        "Remediation agent started (executor %s, autonomy %s)",
+        "on" if runtime.executor else "off",
+        (await agent.autonomy()).mode,
+    )
+    return agent
 
 
 @asynccontextmanager
@@ -145,6 +218,10 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             await runtime.monitor.stop()
         if runtime.investigation is not None:
             await runtime.investigation.stop()
+        if runtime.remediation is not None:
+            await runtime.remediation.stop()
+        if runtime.executor is not None:
+            await runtime.executor.aclose()
         if runtime.gateway is not None:
             await runtime.gateway.aclose()
         if runtime.engine is not None:
@@ -154,6 +231,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 def create_app(settings: BrainSettings | None = None) -> FastAPI:
     settings = settings or BrainSettings.from_env()
     logging.basicConfig(level=settings.log_level.upper(), format=LOG_FORMAT)
+    log_auth_mode(settings)
     # One line per Prometheus/Docker request (~20 every 5 s) drowns the brain's own logs.
     for noisy in ("httpx", "httpx2", "httpcore", "anthropic", "drain3"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
@@ -169,10 +247,16 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
     install_error_handlers(app)
     for router in (
         health_router,
+        auth_router,
         services_router,
         graph_router,
         anomalies_router,
         incidents_router,
+        approvals_router,
+        actions_router,
+        settings_router,
+        deploy_router,
+        audit_router,
         ws_router,
     ):
         app.include_router(router)

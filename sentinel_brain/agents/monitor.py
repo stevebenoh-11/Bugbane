@@ -32,8 +32,9 @@ log = logging.getLogger("sentinel_brain.agents.monitor")
 
 # An OPEN incident whose anomalies have all been closed this long resolves itself (no action taken).
 SELF_RESOLVE_AFTER_S = 120.0
-# States that may self-resolve: nothing has been executed yet (D-040, D-042).
-SELF_RESOLVE_STATES = frozenset({"OPEN", "INVESTIGATING", "DIAGNOSED"})
+# States that may self-resolve (D-040, D-042). VERIFYING: until the Phase 6 Verifier exists, an
+# action is verified by the symptoms staying quiet for SELF_RESOLVE_AFTER_S (D-046).
+SELF_RESOLVE_STATES = frozenset({"OPEN", "INVESTIGATING", "DIAGNOSED", "VERIFYING"})
 
 
 def _dump(model: Any) -> dict[str, Any]:
@@ -208,9 +209,13 @@ class MonitorAgent:
                 continue
             last_end = max(a.ended_at for a in incident.anomalies if a.ended_at is not None)
             if ts - last_end >= self._self_resolve:
-                await self._repo.transition(
-                    incident.id, "RESOLVED", ts, "symptoms cleared without action"
+                quiet_s = self._self_resolve.total_seconds()
+                message = (
+                    f"verified: symptoms quiet for {quiet_s:.0f} s after remediation"
+                    if incident.state == "VERIFYING"
+                    else "symptoms cleared without action"
                 )
+                await self._repo.transition(incident.id, "RESOLVED", ts, message)
                 resolved.add(incident.id)
         return resolved
 

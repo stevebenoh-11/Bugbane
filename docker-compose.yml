@@ -1,6 +1,6 @@
 # Sentinel local stack.
 #   sentinelnet: Sentinel's own services (brain, executor, db, socket proxy) + Prometheus
-#   shopnet:     the monitored ShopLite app (+ Prometheus, which sits on both)
+#   shopnet:     the monitored ShopLite app (+ Prometheus and the executor, which sit on both)
 # ShopLite images (shoplite:v1, shoplite:v2) are built by scripts/build_images.sh (`make images`).
 # Phase 7 adds the dashboard.
 name: sentinel
@@ -108,13 +108,23 @@ services:
     build: ./sentinel_executor
     image: sentinel-executor:dev
     container_name: sentinel-executor
-    # Least privilege: only what the executor needs. No LLM key, no DB credentials, no published port.
+    # Least privilege: the ONLY component with Docker write access (the brain stays on the read-only
+    # socket proxy). It acts only on signed tickets for catalog actions, and only on containers
+    # labelled sentinel.managed=true. No LLM key, no DB credentials, no published port.
+    # Runs as non-root uid 10001; socket access comes from the socket's group only (on Docker
+    # Desktop the socket inside containers is root:1001, mode 660; override DOCKER_SOCKET_GID).
     environment:
       LOG_LEVEL: ${LOG_LEVEL}
       EXECUTOR_SHARED_SECRET: ${EXECUTOR_SHARED_SECRET}
+      SHOP_ADMIN_TOKEN: ${SHOP_ADMIN_TOKEN}
+    group_add: ["${DOCKER_SOCKET_GID:-1001}"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - executor-data:/data # idempotency ledger (D-007)
     expose:
       - "8100"
-    networks: [sentinelnet]
+    # sentinelnet: reached by the brain. shopnet: ShopLite admin APIs (isolate) and redis (flush).
+    networks: [sentinelnet, shopnet]
     logging: *logging
     healthcheck:
       <<: *python-healthcheck
@@ -295,3 +305,4 @@ volumes:
   sentinel-db-data:
   shop-db-data:
   prometheus-data:
+  executor-data:

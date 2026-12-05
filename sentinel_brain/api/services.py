@@ -8,6 +8,7 @@ from typing import Annotated, Final
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from sentinel_brain.api.auth import require_viewer
 from sentinel_brain.api.errors import ApiError
 from sentinel_brain.api.state import AppState, BaselineState, baseline_progress, get_state, iso_z
 from sentinel_brain.catalog import Criticality, ServiceSpec
@@ -191,7 +192,7 @@ def _stats(state: AppState, name: str, signal: Signal, window_s: int) -> SignalS
     return SignalStats(mean=mean, std=std)
 
 
-router = APIRouter(prefix="/api", tags=["services"])
+router = APIRouter(prefix="/api", tags=["services"], dependencies=[Depends(require_viewer)])
 
 StateDep = Annotated[AppState, Depends(get_state)]
 

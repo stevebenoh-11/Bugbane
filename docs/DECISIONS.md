@@ -292,3 +292,53 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   outage (circuit breaker demo). The Anthropic SDK's own retries (2, with backoff) are the spec's
   retries; the circuit breaker sits on top.
 - **Reason:** the system must work end to end without a key (judges, CI) and never crash on one.
+
+## D-045 Login is enforced only when secrets are configured (Phase 5)
+- **Choice:** the brain enforces JWT login (`/api/auth/login`, roles in the token, `?token=` on
+  `/ws`) when `JWT_SECRET` and `ADMIN_PASSWORD` are set and not the `.env.example` placeholder
+  `change-me`. Without them (unit tests, bare dev runs) every request acts as the admin user and a
+  warning is logged at startup; `SENTINEL_ENV=cloud` refuses to start without them. `make up`
+  generates both (D-020), so the Compose stack always requires login. One seeded admin user (D-002).
+- **Reason:** keeps 600+ existing API tests and quick local runs simple while the real stack and the
+  cloud deployment can never run unauthenticated by accident.
+
+## D-046 Deterministic planner; interim verification (Phase 5)
+- **Choice:** Phase 5's Planner maps the top CONCLUSIVE hypothesis's category to catalog actions in a
+  fixed order (resource_exhaustion → restart, then +50% memory; bad_deployment → rollback to the newest
+  older known-good version; dependency_failure → isolate, then restart; traffic_surge → scale out;
+  crash/db_issue → restart; otherwise notify on-call) and takes the first one the policy does not
+  deny. Until the Phase 6 Verifier exists, an incident in `VERIFYING` resolves when the Monitor sees
+  its anomalies quiet for 120 s (the same rule as D-040), with the message "verified: symptoms quiet".
+- **Reason:** remediation must work identically with and without an LLM (D-003); an LLM-ranked plan
+  can be layered on in Phase 9 because the policy, not the planner, decides what may run.
+
+## D-047 Executor Docker access and recreate semantics (Phase 5)
+- **Choice:** the executor mounts `/var/run/docker.sock` and runs as a non-root user with only the
+  socket's group (`group_add: DOCKER_SOCKET_GID`, 1001 on Docker Desktop); the brain keeps the
+  read-only proxy (D-032). Rollback/deploy recreate the container from a clone of its configuration
+  (D-009) under the same name (old one renamed, removed only once the new one is healthy, restored
+  otherwise); memory limits change live (`/containers/{id}/update`); isolation opens the callers'
+  circuit breakers over ShopLite's admin API (the executor joins `shopnet` for that and for redis).
+- **Reason:** the executor is the only component with write access (G6), and a failed rollback must
+  never leave a service without a container.
+
+## D-048 Deployment ledger (Phase 5)
+- **Choice:** at startup the running version of every managed service is recorded as an `active`,
+  `known_good` deployment. A version change seen on running containers that Sentinel did not make
+  (e.g. `chaos.sh S3`, which still deploys through Compose, D-027) is recorded as a new `active`
+  deployment with `known_good=false`; operator deploys (`POST /api/deploy`) likewise. A successful
+  rollback records its target as `active` and `known_good`. Rollback targets come only from this table
+  (newest known-good version deployed before the current one), never from telemetry.
+- **Reason:** the policy needs a trustworthy known-good list (8.6), whichever way a deploy happened.
+
+## D-049 Executor response details (Phase 5)
+- **Choice:** duplicates return `original_status` with the first run's result (the brain treats a
+  duplicate of a failed or interrupted run as failed); refusals (4xx) happen before any change and are
+  not written to the idempotency ledger; `result` is action-specific (restart `{containers}`, scale
+  `{container, replicas_before, replicas_after}`, memory `{containers, memory_before_bytes,
+  memory_after_bytes, cap_bytes}`, rollback/deploy `{service, image, version, previous_versions,
+  containers}`, isolation `{service, state, callers_changed, callers_skipped}`, cache
+  `{target, keys_flushed}`). A recreate across replicas is all-or-nothing; scale-out replicas drop host
+  port bindings. The executor refuses to start without `EXECUTOR_SHARED_SECRET`.
+- **Reason:** the brain must know what a replayed ticket did (kill-brain demo, D-007), and a refused
+  ticket must be safely retryable.

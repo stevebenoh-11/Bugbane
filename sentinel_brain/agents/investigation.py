@@ -66,8 +66,11 @@ class InvestigationAgent:
         settle_s: float = SETTLE_S,
         max_tool_calls: int = 8,
         max_wall_s: float = 90.0,
+        on_diagnosed: Callable[[int], None] | None = None,
     ) -> None:
         self._gateway = gateway
+        # Phase 5: the Remediation agent plans for CONCLUSIVE diagnoses (never for INCONCLUSIVE).
+        self.on_diagnosed = on_diagnosed
         self._repo = repo
         self._catalog = catalog
         self._store = store
@@ -269,6 +272,11 @@ class InvestigationAgent:
                 f"RCA inconclusive: escalated to on-call, no automatic action (needs: {missing})",
             )
         await self._publish(incident_id)
+        if d.rca_status == "CONCLUSIVE" and self.on_diagnosed is not None:
+            try:
+                self.on_diagnosed(incident_id)
+            except Exception:
+                log.exception("INC-%04d: on_diagnosed hook failed", incident_id)
 
     # ---------- helpers ----------
     async def _active(self, incident_id: int) -> IncidentRef | None:
