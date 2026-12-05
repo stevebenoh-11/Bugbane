@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, StringConstraints
 
 from sentinel_brain.api.auth import OperatorDep
-from sentinel_brain.api.errors import ApiError
 from sentinel_brain.api.remediation_common import (
     DeploymentOut,
     deployment_out,
+    executor_error,
+    policy_denied_error,
     require_remediation,
     store_errors,
 )
@@ -47,18 +48,7 @@ async def deploy(body: DeployRequest, state: StateDep, user: OperatorDep) -> Dep
         with store_errors("deploy"):
             record = await remediation.deploy(body.service, body.version, user.username)
     except PolicyDenied as exc:
-        d = exc.decision
-        raise ApiError(
-            403,
-            "policy_denied",
-            str(exc),
-            {"reasons": list(d.reasons), "action_id": d.action_id, "tier": d.tier},
-        ) from exc
+        raise policy_denied_error(exc) from exc
     except ExecutorError as exc:
-        raise ApiError(
-            503,
-            "dependency_unavailable",
-            f"executor refused or unreachable: {exc}",
-            {"component": "executor", "code": exc.code, "status_code": exc.status_code},
-        ) from exc
+        raise executor_error(exc) from exc
     return DeployResponse(deployment=deployment_out(record))

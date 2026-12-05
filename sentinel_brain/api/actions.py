@@ -8,19 +8,25 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from sentinel_brain.api.approvals import Reason
 from sentinel_brain.api.auth import OperatorDep, require_viewer
 from sentinel_brain.api.errors import ApiError
 from sentinel_brain.api.ids import parse_id
 from sentinel_brain.api.incidents import DEFAULT_LIMIT, LimitQ, OffsetQ
 from sentinel_brain.api.remediation_common import (
+    ACTION_PREFIX,
     INCIDENT_PREFIX,
     ActionOut,
     action_out,
+    executor_error,
+    policy_denied_error,
+    require_remediation,
     require_store,
     store_errors,
 )
 from sentinel_brain.api.state import AppState, get_state
 from sentinel_brain.db.models import ACTION_STATES
+from sentinel_brain.policy.model import ExecutorError, PolicyDenied, UndoConflict
 
 router = APIRouter(prefix="/api", tags=["actions"], dependencies=[Depends(require_viewer)])
 
@@ -30,6 +36,10 @@ StateDep = Annotated[AppState, Depends(get_state)]
 class ActionList(BaseModel):
     items: list[ActionOut]
     total: int
+
+
+class UndoRequest(BaseModel):
+    reason: Reason
 
 
 def _incident_filter(raw: str | None) -> int | None:
@@ -77,11 +87,24 @@ async def list_actions(
 
 
 @router.post("/actions/{action_id}/undo", status_code=202, response_model=ActionOut)
-async def undo_action(action_id: str, _: OperatorDep) -> ActionOut:
-    """Arrives in Phase 6 (inverse catalog action through the policy engine)."""
-    raise ApiError(
-        501,
-        "not_implemented",
-        "undo arrives in Phase 6",
-        {"id": action_id, "phase": 6},
-    )
+async def undo_action(
+    action_id: str, body: UndoRequest, state: StateDep, user: OperatorDep
+) -> ActionOut:
+    """Run the catalog's inverse of a succeeded action through the policy engine (operator
+    origin). 202 with the new action (`undo_of` set; it executes in the background). 404 unknown
+    action, 409 `conflict` (not reversible / not `succeeded` / already undone), 403
+    `policy_denied`."""
+    remediation = require_remediation(state)
+    pk = parse_id(ACTION_PREFIX, action_id)
+    try:
+        with store_errors("action"):
+            row = await remediation.undo(pk, body.reason, user.username)
+    except UndoConflict as exc:
+        raise ApiError(
+            409, "conflict", str(exc) or f"action {action_id} cannot be undone", {"id": action_id}
+        ) from exc
+    except PolicyDenied as exc:
+        raise policy_denied_error(exc) from exc
+    except ExecutorError as exc:
+        raise executor_error(exc) from exc
+    return action_out(row)

@@ -1,16 +1,18 @@
-"""Remediation agent (BUILD_PLAN 6.2 "Planner -> Policy Engine -> Executor", 8.6): DIAGNOSED ->
-plan -> policy -> auto | approval | deny -> executor -> VERIFYING.
+"""Remediation agent (BUILD_PLAN 6.2 "Planner -> Policy Engine -> Executor", 8.6, 8.7): DIAGNOSED ->
+plan -> policy -> auto | approval | deny -> executor -> VERIFYING -> RESOLVED | next plan.
 
   * Planner (deterministic, D-046): the top CONCLUSIVE hypothesis's category picks catalog actions
     in order (e.g. bad_deployment -> rollback to the newest older known-good version); the first one
-    the policy does not deny becomes the plan. INCONCLUSIVE diagnoses never get here.
+    the policy does not deny becomes the plan. INCONCLUSIVE diagnoses never get here. A knowledge
+    base match (similar incident, >= 0.75) moves the action that resolved it to the front (8.8).
   * Policy: every proposal is evaluated by the rule engine (tiers, confidence gate, quarantined
     telemetry, cooldowns, rate limits, known-good rollback targets, autonomy mode).
-  * auto -> REMEDIATING -> signed ticket -> executor -> VERIFYING (Phase 6 adds the Verifier; until
-    then the Monitor resolves a VERIFYING incident once its symptoms stay quiet, D-046).
+  * auto -> REMEDIATING -> signed ticket -> executor -> VERIFYING -> Verifier (8.7, D-006):
+    success -> RESOLVED; failed -> re-diagnosis + next plan; worse -> undo (when the catalog has
+    an inverse) + next plan; 3 attempts or no candidate left -> ESCALATED. Outcomes feed the KB.
     approval -> AWAITING_APPROVAL with an approval card; `decide()` executes or escalates; expired
     approvals escalate. deny -> ESCALATED (autonomy `off`: recommendation only, stays DIAGNOSED).
-  * Operator deploys (`POST /api/deploy`) use the same policy + ticket path with origin operator.
+  * Operator deploys (`POST /api/deploy`) and undos use the same policy + ticket path (operator).
 
 Everything is audited (hash chain), traced (`agent.trace`) and published on the bus.
 """
@@ -30,7 +32,11 @@ from sentinel_brain.catalog import Catalog
 from sentinel_brain.collectors.store import TelemetryStore
 from sentinel_brain.correlation.changes import ChangeTracker
 from sentinel_brain.db.incident_repo import IncidentDetail, IncidentRepo
-from sentinel_brain.investigation.model import TraceSink, TraceStep
+from sentinel_brain.db.verification_repo import verification_out
+from sentinel_brain.investigation.model import EvidenceDraft, TraceSink, TraceStep
+from sentinel_brain.kb.fingerprint import fingerprint_from_detail
+from sentinel_brain.kb.model import Fingerprint, KBMatch, KnowledgeBase
+from sentinel_brain.kb.repo import kb_match_label, kb_match_out
 from sentinel_brain.policy.model import (
     ActionRow,
     ApprovalDecision,
@@ -49,8 +55,17 @@ from sentinel_brain.policy.model import (
     Proposal,
     RemediationStore,
     Simulation,
+    UndoConflict,
 )
 from sentinel_brain.policy.tickets import issue
+from sentinel_brain.verification.criteria import criteria_json, needs_verification
+from sentinel_brain.verification.model import (
+    PreAction,
+    VerificationResult,
+    VerificationStore,
+    Verifier,
+)
+from sentinel_brain.verification.verifier import pre_action_json
 
 log = logging.getLogger("sentinel_brain.agents.remediation")
 
@@ -60,6 +75,16 @@ RECENT_ACTIONS_S: Final = 3600.0
 HOUSEKEEPING_S: Final = 5.0
 EXECUTOR_HEALTH_EVERY_S: Final = 10.0
 MAX_EVIDENCE_ON_CARD: Final = 5
+MAX_ATTEMPTS: Final = 3  # BUILD_PLAN 8.7: three failed attempts -> ESCALATED
+KB_BOOST_MIN_SUCCESS: Final = 0.5
+# Catalog inverses (auto-undo on `worse`, POST /api/actions/{id}/undo). Restarts, rollbacks, cache
+# flushes and memory raises have no safe automatic inverse.
+INVERSE_ACTIONS: Final[dict[str, str]] = {
+    "scale_out": "scale_in",
+    "scale_in": "scale_out",
+    "isolate_service": "unisolate_service",
+    "unisolate_service": "isolate_service",
+}
 # BUILD_PLAN 8.7 defaults; the Phase 6 Verifier evaluates them.
 DEFAULT_SUCCESS_CRITERIA: Final[tuple[dict[str, Any], ...]] = (
     {"signal": "p95_ms", "op": "<=", "value": "1.2x baseline"},
@@ -85,7 +110,25 @@ _EXPECTED: Final[dict[str, str]] = {
 def candidates(
     category: str, root: str, rollback_target: str | None
 ) -> list[tuple[str, dict[str, Any], str]]:
-    """Catalog actions for a diagnosis, best first: (action_id, params, why)."""
+    """Catalog actions for a diagnosis, best first: (action_id, params, why). When `root` runs a
+    version that is not known-good (`rollback_target` set), a rollback is always among the
+    alternatives: an older deploy is a weaker suspect, not an innocent one (D-005)."""
+    found = _category_candidates(category, root, rollback_target)
+    if rollback_target is None or any(a == "rollback_deployment" for a, _, _ in found):
+        return found
+    rollback = (
+        "rollback_deployment",
+        {"service": root, "target_version": rollback_target},
+        f"{root} still runs a version that is not known-good: roll back to {rollback_target}",
+    )
+    if found and found[-1][0] == "notify_oncall":
+        return [*found[:-1], rollback, found[-1]]
+    return [*found, rollback]
+
+
+def _category_candidates(
+    category: str, root: str, rollback_target: str | None
+) -> list[tuple[str, dict[str, Any], str]]:
     restart = ("restart_service", {"service": root}, f"restart {root} to clear its state")
     notify = (
         "notify_oncall",
@@ -167,7 +210,15 @@ class RemediationAgent:
         approval_ttl_s: int = 600,
         ticket_ttl_s: int = 300,
         clock: Callable[[], datetime] | None = None,
+        verifier: Verifier | None = None,
+        verifications: VerificationStore | None = None,
+        kb: KnowledgeBase | None = None,
+        progress: dict[int, Mapping[str, Any]] | None = None,
+        verify_window_s: float = VERIFY_WINDOW_S,
+        max_attempts: int = MAX_ATTEMPTS,
     ) -> None:
+        """Without `verifier` + `verifications` an executed action leaves the incident VERIFYING
+        (Phase 5 behaviour). `progress` is AppState.verification_progress (live windows)."""
         self._repo = repo
         self._store = store
         self._engine = engine
@@ -184,10 +235,20 @@ class RemediationAgent:
         self._approval_ttl_s = approval_ttl_s
         self._ticket_ttl_s = ticket_ttl_s
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._verifier = verifier
+        self._verifications = verifications
+        self._kb = kb
+        self._progress: dict[int, Mapping[str, Any]] = progress if progress is not None else {}
+        self._verify_window_s = verify_window_s
+        self._max_attempts = max_attempts
+        self.verified = 0
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._locks: dict[int, asyncio.Lock] = {}
         self._busy_services: set[str] = set()
         self._planned_incidents: set[int] = set()
+        # Planning-time fingerprints: the KB keys outcomes on what an incident looked like when
+        # it was planned (remediation side effects such as restarts must not change it).
+        self._fingerprints: dict[int, Fingerprint] = {}
         self._autonomy: AutonomySetting | None = None
         self._executor_status = "disabled" if executor is None else "unknown"
         self._loop_task: asyncio.Task[None] | None = None
@@ -291,9 +352,15 @@ class RemediationAgent:
             )
         return row
 
-    async def deploy(self, service: str, version: str, user: str) -> DeploymentRecord:
+    async def deploy(
+        self, service: str, version: str, user: str, *, deployed_at: datetime | None = None
+    ) -> DeploymentRecord:
         now = self._clock()
-        proposal = Proposal("deploy", {"service": service, "version": version}, None, "operator")
+        params: dict[str, Any] = {"service": service, "version": version}
+        if deployed_at is not None:
+            deployed_at = min(deployed_at.astimezone(UTC), now).replace(microsecond=0)
+            params["deployed_at"] = deployed_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+        proposal = Proposal("deploy", params, None, "operator")
         decision = self._engine.evaluate(proposal, await self._context(None, None, False))
         await self._audit_decision(f"user:{user}", proposal, decision, now)
         if decision.outcome == "deny":
@@ -313,7 +380,7 @@ class RemediationAgent:
         result = await self._run_ticket(None, action)
         if result.status == "failed":
             raise ExecutorError("execution_failed", result.error or "deploy failed")
-        return await self._record_version(service, version, known_good=False)
+        return await self._record_version(service, version, known_good=False, ts=deployed_at)
 
     # ---------- planning ----------
     async def plan(self, incident_id: int) -> None:
@@ -325,7 +392,10 @@ class RemediationAgent:
         if incident_id in self._planned_incidents:
             return
         detail = await self._repo.incident_detail(incident_id)
-        if detail.state != "DIAGNOSED" or detail.rca_status != "CONCLUSIVE" or detail.plans:
+        if detail.state != "DIAGNOSED" or detail.rca_status != "CONCLUSIVE":
+            return
+        plans, _, _ = await self._repo.remediation_rows(incident_id)
+        if plans:  # planned before (e.g. by a brain that has since restarted)
             return
         if not detail.hypotheses:
             return
@@ -333,19 +403,85 @@ class RemediationAgent:
         top = min(detail.hypotheses, key=lambda h: int(h.get("rank") or 99))
         root = str(top.get("root_service") or "")
         category = str(top.get("category") or "unknown")
-        confidence = top.get("final_confidence")
-        conf = float(confidence) if isinstance(confidence, int | float) else None
         security = any(bool(e.get("quarantined")) for e in detail.evidence)
         if security:
             await self._store.set_security_flag(incident_id, True)
         now = self._clock()
-        t0 = asyncio.get_running_loop().time()
         await self._reconcile_deployments(now)
+        target = rollback_target(await self._store.deployments(), root)
+        cands = candidates(category, root, target)
+        match = await self._kb_match(incident_id, detail, root)
+        if match is not None:
+            cands = _kb_boost(cands, match)
+        await self._propose(incident_id, detail, top, cands)
+
+    async def _kb_match(
+        self, incident_id: int, detail: IncidentDetail, root: str
+    ) -> KBMatch | None:
+        """Look the incident up in the knowledge base; a match is stored as `kb` evidence (the
+        incident detail's `kb_match`) and traced."""
+        if self._kb is None:
+            return None
+        fp = fingerprint_from_detail(detail)
+        self._fingerprints[incident_id] = fp
+        try:
+            match = await self._kb.best_match(fp)
+        except Exception:  # the KB is advisory: never block remediation on it
+            log.exception("INC-%04d: knowledge base lookup failed", incident_id)
+            return None
+        if match is None:
+            return None
+        label = kb_match_label(match)
+        await self._repo.add_evidence(
+            incident_id,
+            [
+                EvidenceDraft(
+                    kind="kb",
+                    source="kb",
+                    summary=label,
+                    payload=kb_match_out(match),
+                    service=root or None,
+                )
+            ],
+            captured_at=self._clock(),
+        )
+        await self._trace.emit(
+            incident_id,
+            TraceStep(
+                agent="planner",
+                step="kb_lookup",
+                input_summary=f"fingerprint {root} {detail.category or ''}".strip(),
+                output_summary=f"{label} (similarity {match.similarity:.2f})",
+            ),
+        )
+        return match
+
+    async def _propose(
+        self,
+        incident_id: int,
+        detail: IncidentDetail,
+        top: Mapping[str, Any],
+        cands: Sequence[tuple[str, dict[str, Any], str]],
+    ) -> None:
+        """Evaluate `cands` in order; the first one the policy does not deny becomes the plan."""
+        root = str(top.get("root_service") or "")
+        category = str(top.get("category") or "unknown")
+        confidence = top.get("final_confidence")
+        conf = float(confidence) if isinstance(confidence, int | float) else None
+        security = detail.security_flag or any(bool(e.get("quarantined")) for e in detail.evidence)
+        now = self._clock()
+        t0 = asyncio.get_running_loop().time()
         ctx = await self._context(incident_id, conf, security)
-        target = rollback_target(ctx.deployments, root)
+        if not cands:
+            await self._transition(
+                incident_id,
+                "ESCALATED",
+                f"no remediation candidate left for {root} {category}; escalated to on-call",
+            )
+            return
         chosen: tuple[Proposal, Decision, str] | None = None
         denied: list[tuple[Proposal, Decision, str]] = []
-        for action_id, params, why in candidates(category, root, target):
+        for action_id, params, why in cands:
             proposal = Proposal(action_id, params, incident_id, "planner", _hyp_id(top))
             decision = self._engine.evaluate(proposal, ctx)
             await self._audit_decision("policy", proposal, decision, now, incident_id)
@@ -588,6 +724,9 @@ class RemediationAgent:
         action = await self._store.get_action(action_pk)
         if action is None or action.state not in ("approved", "pending"):
             return
+        detail = await self._repo.incident_detail(incident_id)
+        root = _root_of(detail)
+        pre = self._capture(action, root, detail)
         result = await self._run_ticket(incident_id, action)
         what = _describe(action.action_id, action.params)
         act = format_id("ACT", action.id)
@@ -621,6 +760,277 @@ class RemediationAgent:
             kind="executed",
             ref=act,
         )
+        if pre is not None:
+            await self._verify(incident_id, action, root, pre, attempts)
+
+    def _capture(self, action: ActionRow, root: str, detail: IncidentDetail) -> PreAction | None:
+        """Pre-action telemetry for the Verifier (None: no verifier, or nothing to verify)."""
+        if self._verifier is None or self._verifications is None:
+            return None
+        if not needs_verification(action.action_id):
+            return None
+        target = _service_of(action.params) or root
+        return self._verifier.capture(
+            [s for s in (target, root) if s],
+            self._clock(),
+            incident_start=_parse_ts(detail.opened_at),
+        )
+
+    # ---------- verification (BUILD_PLAN 8.7) ----------
+    async def _verify(
+        self, incident_id: int, action: ActionRow, root: str, pre: PreAction, attempts: int
+    ) -> None:
+        verifier, store = self._verifier, self._verifications
+        if verifier is None or store is None:
+            return
+        criteria = verifier.criteria_for(action.action_id, action.params, root, pre)
+        now = self._clock()
+        row = await store.start_verification(
+            action.id,
+            int(self._verify_window_s),
+            criteria_json(criteria),
+            pre_action_json(pre),
+            now,
+        )
+        ver = format_id("VER", row.id)
+        what = _describe(action.action_id, action.params)
+        await self._repo.add_timeline(
+            incident_id,
+            now,
+            "verifying",
+            f"{ver}: watching {len(criteria)} criteria for {self._verify_window_s:.0f} s after "
+            f"{what}: " + "; ".join(c.label for c in criteria)[:400],
+            ver,
+        )
+        self._bus.publish("verification.update", verification_out(row))
+        t0 = asyncio.get_running_loop().time()
+
+        async def on_progress(progress: Mapping[str, Any]) -> None:
+            self._progress[row.id] = dict(progress)
+            self._bus.publish("verification.update", verification_out(row, progress))
+
+        try:
+            result = await verifier.verify(
+                action.action_id,
+                action.params,
+                root,
+                pre,
+                window_s=self._verify_window_s,
+                on_progress=on_progress,
+            )
+        finally:
+            self._progress.pop(row.id, None)
+        done = await store.finish_verification(row.id, result)
+        self.verified += 1
+        self._bus.publish("verification.update", verification_out(done))
+        passed = sum(1 for c in result.criteria if c.passed)
+        await self._trace.emit(
+            incident_id,
+            TraceStep(
+                agent="verifier",
+                step=f"verify:{action.action_id}",
+                input_summary=f"{ver} {what}: {len(result.criteria)} criteria, "
+                f"{self._verify_window_s:.0f} s window",
+                output_summary=f"{result.outcome}: {passed}/{len(result.criteria)} passed; "
+                f"{result.reason}"[:500],
+                duration_ms=(asyncio.get_running_loop().time() - t0) * 1000,
+                ok=result.outcome == "success",
+            ),
+        )
+        await self._audit.append(
+            "verifier",
+            "verification.finished",
+            {
+                "verification_id": ver,
+                "action_id": format_id("ACT", action.id),
+                "incident_id": format_id("INC", incident_id),
+                "outcome": result.outcome,
+                "reason": result.reason[:500],
+            },
+            self._clock(),
+        )
+        await self._record_kb(incident_id, action, result)
+        if result.outcome == "success":
+            await self._transition(
+                incident_id,
+                "RESOLVED",
+                f"{ver}: {what} verified, {passed}/{len(result.criteria)} criteria met",
+                kind="verified",
+                ref=ver,
+            )
+            return
+        await self._transition(
+            incident_id,
+            "INVESTIGATING",
+            f"{ver}: {what} {'made things worse' if result.outcome == 'worse' else 'did not fix'}"
+            f" the incident ({result.reason}); attempt {attempts} of {self._max_attempts}",
+            kind="verification_failed",
+            ref=ver,
+        )
+        if result.outcome == "worse" and action.action_id in INVERSE_ACTIONS:
+            current = await self._store.get_action(action.id) or action
+            try:
+                undo = await self._undo(current, f"{ver}: verification outcome worse", "planner")
+                await self._run_undo(incident_id, current, undo)
+            except (PolicyDenied, UndoConflict, LookupError) as exc:
+                await self._repo.add_timeline(
+                    incident_id,
+                    self._clock(),
+                    "verification_failed",
+                    f"automatic undo of {what} not possible: {exc}",
+                    ver,
+                )
+        await self._next_plan(incident_id, action, result, attempts)
+
+    async def _record_kb(
+        self, incident_id: int, action: ActionRow, result: VerificationResult
+    ) -> None:
+        if self._kb is None:
+            return
+        try:
+            fp = self._fingerprints.get(incident_id)
+            if fp is None:  # planned by an earlier brain process
+                fp = fingerprint_from_detail(await self._repo.incident_detail(incident_id))
+            await self._kb.record_outcome(
+                fp,
+                incident_id,
+                action.action_id,
+                result.outcome == "success",
+                self._clock(),
+            )
+        except Exception:  # advisory; never block remediation on it
+            log.exception("INC-%04d: knowledge base update failed", incident_id)
+
+    async def _next_plan(
+        self, incident_id: int, failed: ActionRow, result: VerificationResult, attempts: int
+    ) -> None:
+        """Re-diagnose with what the failed attempt taught us, then plan the next candidate."""
+        detail = await self._repo.incident_detail(incident_id)
+        if attempts >= self._max_attempts:
+            await self._transition(
+                incident_id,
+                "ESCALATED",
+                f"{attempts} remediation attempts did not resolve the incident; "
+                "escalated to on-call",
+            )
+            return
+        if not detail.hypotheses:
+            await self._transition(
+                incident_id, "ESCALATED", "no diagnosis to plan from; escalated to on-call"
+            )
+            return
+        top = min(detail.hypotheses, key=lambda h: int(h.get("rank") or 99))
+        root = str(top.get("root_service") or "")
+        category = str(top.get("category") or "unknown")
+        await self._reconcile_deployments(self._clock())
+        deployments = await self._store.deployments()
+        target = rollback_target(deployments, root)
+        ledger, _ = await self._store.list_actions(incident_id=incident_id, limit=200)
+        tried = {
+            (a.action_id, _service_of(a.params))
+            for a in ledger
+            if a.undo_of is None and a.state in ("succeeded", "failed", "executing", "undone")
+        }
+        tried.add((failed.action_id, _service_of(failed.params)))
+        cands = [
+            c for c in candidates(category, root, target) if (c[0], _service_of(c[1])) not in tried
+        ]
+        active = next((d for d in deployments if d.service == root and d.status == "active"), None)
+        suspect = target is not None and active is not None and not active.known_good
+        if suspect and active is not None:
+            # D-005: the deploy was too old for the recent-deploy heuristic, but an action that
+            # should have helped did not, and the service still runs a version that is not
+            # known-good: the deploy becomes the prime suspect.
+            cands.sort(key=lambda c: c[0] != "rollback_deployment")
+            age_min = (self._clock() - active.deployed_at).total_seconds() / 60
+            note = (
+                f"re-diagnosis: {_describe(failed.action_id, failed.params)} did not fix {root}; "
+                f"{root} runs {active.version} (recorded {age_min:.0f} min ago, not known-good), "
+                f"so the deploy is now the prime suspect: roll back to {target}"
+            )
+        else:
+            nxt = _describe(cands[0][0], cands[0][1]) if cands else "none"
+            note = (
+                f"re-diagnosis: {_describe(failed.action_id, failed.params)} did not fix {root} "
+                f"{category} ({result.outcome}); next candidate: {nxt}"
+            )
+        await self._trace.emit(
+            incident_id,
+            TraceStep(
+                agent="diagnoser",
+                step="re-diagnose",
+                input_summary=f"{failed.action_id} -> {result.outcome}: {result.reason}"[:500],
+                output_summary=note[:500],
+            ),
+        )
+        await self._transition(incident_id, "DIAGNOSED", note, kind="diagnosed")
+        detail = await self._repo.incident_detail(incident_id)
+        await self._propose(incident_id, detail, top, cands)
+
+    # ---------- undo ----------
+    async def undo(self, action_pk: int, reason: str, user: str) -> ActionRow:
+        """`RemediationService.undo` (POST /api/actions/{id}/undo)."""
+        action = await self._store.get_action(action_pk)
+        if action is None:
+            raise LookupError(f"action {format_id('ACT', action_pk)} not found")
+        undo = await self._undo(action, reason, "operator", user=user)
+        self._spawn(f"undo-{undo.id}", self._run_undo(action.incident_id, action, undo))
+        return undo
+
+    async def _undo(
+        self, action: ActionRow, reason: str, origin: str, *, user: str | None = None
+    ) -> ActionRow:
+        """Validate and record the inverse of `action` (not executed yet)."""
+        inverse = INVERSE_ACTIONS.get(action.action_id)
+        act = format_id("ACT", action.id)
+        if inverse is None:
+            raise UndoConflict(f"{act} ({action.action_id}) has no catalog inverse")
+        if action.state != "succeeded":
+            raise UndoConflict(f"{act} is {action.state}, only succeeded actions can be undone")
+        rows, _ = await self._store.list_actions(incident_id=action.incident_id, limit=200)
+        if any(r.undo_of == action.id and r.state != "failed" for r in rows):
+            raise UndoConflict(f"{act} was already undone")
+        params = {"service": _service_of(action.params)} if _service_of(action.params) else {}
+        now = self._clock()
+        proposal = Proposal(inverse, params, action.incident_id, "operator")
+        decision = self._engine.evaluate(
+            proposal, await self._context(action.incident_id, None, False)
+        )
+        actor = f"user:{user}" if user else "verifier"
+        await self._audit_decision(actor, proposal, decision, now, action.incident_id)
+        if decision.outcome == "deny":
+            raise PolicyDenied(decision)
+        return await self._store.create_action(
+            incident_id=action.incident_id,
+            plan_id=action.plan_id,
+            action_id=inverse,
+            params=dict(decision.params or params),
+            risk_tier=decision.tier,
+            origin="operator",
+            idempotency_key=f"UNDO:{act}:{int(now.timestamp() * 1000)}",
+            state="approved",
+            ts=now,
+            undo_of=action.id,
+        )
+
+    async def _run_undo(
+        self, incident_id: int | None, original: ActionRow, undo: ActionRow
+    ) -> None:
+        result = await self._run_ticket(incident_id, undo)
+        if result.status == "failed":
+            return
+        await self._store.update_action(original.id, state="undone")
+        if incident_id is not None:
+            await self._repo.add_timeline(
+                incident_id,
+                self._clock(),
+                "undone",
+                f"{format_id('ACT', original.id)} {_describe(original.action_id, original.params)}"
+                f" undone by {format_id('ACT', undo.id)} "
+                f"{_describe(undo.action_id, undo.params)}",
+                format_id("ACT", undo.id),
+            )
+            await self._publish_incident(incident_id)
 
     async def _run_ticket(self, incident_id: int | None, action: ActionRow) -> ExecResult:
         """Sign, send and record one ledger action. Never raises for executor failures."""
@@ -781,9 +1191,9 @@ class RemediationAgent:
                 log.info("deployment observed: %s %s -> %s", service, active.version, version)
 
     async def _record_version(
-        self, service: str, version: str, *, known_good: bool
+        self, service: str, version: str, *, known_good: bool, ts: datetime | None = None
     ) -> DeploymentRecord:
-        now = self._clock()
+        now = ts or self._clock()
         record = await self._store.add_deployment(
             service, version, f"{IMAGE_REPO}:{version}", now, known_good=known_good
         )
@@ -906,6 +1316,40 @@ class RemediationAgent:
         summary = await self._repo.incident_summary(incident_id)
         if summary is not None:
             self._bus.publish("incident.updated", summary.model_dump(mode="json"))
+
+
+def _parse_ts(value: str | datetime | None) -> datetime | None:
+    if value is None or isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _root_of(detail: IncidentDetail) -> str:
+    if detail.hypotheses:
+        top = min(detail.hypotheses, key=lambda h: int(h.get("rank") or 99))
+        root = top.get("root_service")
+        if isinstance(root, str) and root:
+            return root
+    return detail.root_service or ""
+
+
+def _kb_boost(
+    cands: list[tuple[str, dict[str, Any], str]], match: KBMatch
+) -> list[tuple[str, dict[str, Any], str]]:
+    """Move the action that resolved a similar incident to the front (success rate > 0.5)."""
+    entry = match.entry
+    rate = entry.success_rate
+    if entry.resolution_action_id is None or rate is None or rate <= KB_BOOST_MIN_SUCCESS:
+        return cands
+    hit = [c for c in cands if c[0] == entry.resolution_action_id]
+    if not hit:
+        return cands
+    first = hit[0]
+    boosted = (first[0], first[1], f"{first[2]}; {kb_match_label(match)}")
+    return [boosted, *(c for c in cands if c is not first)]
 
 
 def _hyp_id(h: Mapping[str, Any]) -> int | None:

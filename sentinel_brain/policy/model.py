@@ -432,9 +432,12 @@ class RemediationService(Protocol):
         execute the action in the background (the response does not wait for the executor)."""
         ...
 
-    async def deploy(self, service: str, version: str, user: str) -> DeploymentRecord:
+    async def deploy(
+        self, service: str, version: str, user: str, *, deployed_at: datetime | None = None
+    ) -> DeploymentRecord:
         """Operator deploy through a signed operator ticket. Raises PolicyDenied (403
-        `policy_denied`) or ExecutorError (503)."""
+        `policy_denied`) or ExecutorError (503). `deployed_at` backdates the deploy (container
+        label `sentinel.deployed_at`, deployment row, change record): Chaos Lab S8."""
         ...
 
     async def autonomy(self) -> AutonomySetting: ...
@@ -442,6 +445,17 @@ class RemediationService(Protocol):
     async def set_autonomy(self, mode: AutonomyMode, user: str) -> AutonomySetting: ...
 
     async def executor_status(self) -> str: ...  # "ok" | "down" | "disabled"
+
+    async def undo(self, action_pk: int, reason: str, user: str) -> ActionRow:
+        """Phase 6: run the catalog's inverse of a succeeded action (operator origin, through the
+        policy engine and a signed ticket); returns the new action (`undo_of` set) once it is
+        recorded, executing in the background. Raises LookupError (404), UndoConflict (409: not
+        reversible / not `succeeded` / already undone) or PolicyDenied (403)."""
+        ...
+
+
+class UndoConflict(Exception):
+    """The action cannot be undone (409 `conflict`)."""
 
 
 class PolicyDenied(Exception):

@@ -273,6 +273,12 @@ async def test_operator_deploy_records_a_deployment(tmp_path: Path) -> None:
         assert [d.version for d in deps if d.status == "active"] == ["v2"]
         with pytest.raises(PolicyDenied):
             await agent.deploy("redis", "v9", "admin")  # not a managed service
+        # Chaos Lab S8: a backdated deploy labels the container and dates the record.
+        when = agent._clock() - timedelta(minutes=45)
+        rec = await agent.deploy("payments", "v3", "admin", deployed_at=when)
+        assert rec.deployed_at == when.replace(microsecond=0)
+        assert executor.executed[-1].params["deployed_at"] == when.strftime("%Y-%m-%dT%H:%M:%SZ")
+        assert "deployed_at" not in executor.executed[-2].params
         assert (await audit.verify()).intact
     finally:
         await agent.stop()

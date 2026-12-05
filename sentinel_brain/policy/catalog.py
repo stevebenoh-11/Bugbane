@@ -58,6 +58,8 @@ class RollbackParams(_Params):
 class DeployParams(_Params):
     service: ServiceName
     version: Version
+    # Backdated deploy time, UTC `...Z` (Chaos Lab S8, D-052); omitted = now.
+    deployed_at: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
 class FlushCacheParams(_Params):
@@ -110,7 +112,8 @@ def validate_params(action_id: str, params: object) -> dict[str, Any]:
         model = CATALOG[action_id].model_validate(dict(params))
     except ValidationError as exc:
         raise InvalidParamsError(action_id, _field_errors(exc)) from exc
-    return model.model_dump(mode="json")
+    # Unset optional fields (None) stay out of the ticket: params are exactly what was asked.
+    return model.model_dump(mode="json", exclude_none=True)
 
 
 def target_service(action_id: str, params: Mapping[str, Any]) -> str | None:

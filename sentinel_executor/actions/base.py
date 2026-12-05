@@ -17,6 +17,8 @@ from sentinel_executor.settings import ExecutorSettings
 
 ServiceName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")]
 Version = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,32}$")]
+# UTC timestamp, second precision (`2026-12-05T10:15:30Z`): the `sentinel.deployed_at` label.
+Timestamp = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")]
 
 
 class ActionParams(BaseModel):

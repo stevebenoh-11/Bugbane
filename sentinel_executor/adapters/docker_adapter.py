@@ -15,7 +15,7 @@ import asyncio
 import json
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -26,8 +26,10 @@ from sentinel_executor.errors import DockerError, UnmanagedTarget
 SERVICE_LABEL: Final = "sentinel.service"
 MANAGED_LABEL: Final = "sentinel.managed"
 VERSION_LABEL: Final = "sentinel.version"
+DEPLOYED_AT_LABEL: Final = "sentinel.deployed_at"
 COMPOSE_NUMBER_LABEL: Final = "com.docker.compose.container-number"
 _REF_RE: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+_IMAGE_RE: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,255}$")  # repo[:tag][@digest]
 _STOP_TIMEOUT_S: Final = 10
 _IMAGE_LABEL_PREFIX: Final = "org.opencontainers.image."
 # HostConfig fields copied verbatim to a clone (resource limits, restart policy, runtime options).
@@ -250,6 +252,17 @@ class DockerAdapter:
             body={"Memory": memory_bytes, "MemorySwap": memory_bytes},
         )
 
+    async def image_env(self, image: str) -> list[str]:
+        """The image's own `ENV` entries (`KEY=value`); [] when the image cannot be inspected."""
+        if not _IMAGE_RE.match(image) or ".." in image:
+            return []
+        try:
+            info = await self._json("GET", f"/images/{image}/json")
+        except DockerError:
+            return []
+        env = _obj(_obj(info).get("Config")).get("Env")
+        return [str(e) for e in env] if isinstance(env, list) else []
+
     async def clone_container(
         self,
         source: Mapping[str, Any],
@@ -269,11 +282,16 @@ class DockerAdapter:
                 f"container {container_name(source)!r} is not labelled {MANAGED_LABEL}=true",
                 {"container": container_name(source)},
             )
+        old_image = _obj(source.get("Config")).get("Image")
+        old_env: list[str] = []
+        if image is not None and isinstance(old_image, str) and image != old_image:
+            old_env = await self.image_env(old_image)
         body = clone_spec(
             source,
             image=image,
             label_overrides=label_overrides,
             keep_port_bindings=keep_port_bindings,
+            old_image_env=old_env,
         )
         networks = networks_of(source)
         net_names = list(networks)
@@ -334,8 +352,13 @@ def clone_spec(
     image: str | None = None,
     label_overrides: Mapping[str, str] | None = None,
     keep_port_bindings: bool = True,
+    old_image_env: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """The /containers/create body for a copy of `source` (networks are added by the caller)."""
+    """The /containers/create body for a copy of `source` (networks are added by the caller).
+
+    On an image change, `old_image_env` (the old image's own `ENV` entries) is dropped from the
+    copied env: Docker reports image ENV inside the container's `Config.Env`, and carrying it over
+    would pin the old image's settings (e.g. ShopLite v2's `BUG_MODE`) onto the new image."""
     cfg = _obj(source.get("Config"))
     host = _obj(source.get("HostConfig"))
     body: dict[str, Any] = {"Image": image or cfg.get("Image")}
@@ -346,6 +369,9 @@ def clone_spec(
     if image is not None and image != cfg.get("Image"):
         # Labels baked into the old image would mask the new image's own (e.g. its version).
         labels = {k: v for k, v in labels.items() if not k.startswith(_IMAGE_LABEL_PREFIX)}
+        inherited = set(old_image_env)
+        if inherited and isinstance(body.get("Env"), list):
+            body["Env"] = [e for e in body["Env"] if e not in inherited]
     body["Labels"] = {**labels, **(label_overrides or {})}
     host_config: dict[str, Any] = {
         key: host[key] for key in _HOST_CONFIG_FIELDS if host.get(key) is not None

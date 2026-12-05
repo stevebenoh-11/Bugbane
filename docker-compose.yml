@@ -257,6 +257,8 @@ services:
       sentinel.service: payments
       sentinel.version: ${PAYMENTS_VERSION:-v1}
       sentinel.managed: "true"
+      # D-005: S8 backdates its deploy (empty = deployed when the container started).
+      sentinel.deployed_at: ${PAYMENTS_DEPLOYED_AT:-}
     expose: ["8002"]
     depends_on:
       shop-db:

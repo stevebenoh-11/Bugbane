@@ -5,7 +5,7 @@ docs/API.md built from the `policy.model` rows."""
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any, Final, Literal
 
@@ -24,6 +24,9 @@ from sentinel_brain.policy.model import (
     AuditVerification,
     AutonomySetting,
     DeploymentRecord,
+    ExecutorError,
+    PlanRow,
+    PolicyDenied,
     RemediationService,
     RemediationStore,
 )
@@ -35,6 +38,7 @@ APPROVAL_PREFIX: Final = "APR"
 PLAN_PREFIX: Final = "PLAN"
 DEPLOYMENT_PREFIX: Final = "DEP"
 INCIDENT_PREFIX: Final = "INC"
+HYPOTHESIS_PREFIX: Final = "HYP"
 
 
 # ---- guards -------------------------------------------------------------------------------------
@@ -62,6 +66,27 @@ def require_audit(state: AppState) -> AuditReader:
     if state.audit is None:
         raise _unavailable("audit", "the audit log")
     return state.audit
+
+
+def policy_denied_error(exc: PolicyDenied) -> ApiError:
+    """403 `policy_denied` with the engine's reasons (deploy, undo)."""
+    d = exc.decision
+    return ApiError(
+        403,
+        "policy_denied",
+        str(exc),
+        {"reasons": list(d.reasons), "action_id": d.action_id, "tier": d.tier},
+    )
+
+
+def executor_error(exc: ExecutorError) -> ApiError:
+    """503 `dependency_unavailable` for an executor refusal or outage (deploy, undo)."""
+    return ApiError(
+        503,
+        "dependency_unavailable",
+        f"executor refused or unreachable: {exc}",
+        {"component": "executor", "code": exc.code, "status_code": exc.status_code},
+    )
 
 
 @contextmanager
@@ -149,6 +174,32 @@ def action_out(row: ActionRow) -> ActionOut:
         result=dict(row.result) if row.result is not None else None,
         undo_of=_opt_id(ACTION_PREFIX, row.undo_of),
     )
+
+
+def _plan_step_out(step: Mapping[str, Any]) -> dict[str, Any]:
+    params = step.get("params")
+    return {
+        "action_id": step.get("action_id"),
+        "params": dict(params) if isinstance(params, Mapping) else {},
+        # stored as `reason` by the planner; docs/API.md calls it `rationale`
+        "rationale": step.get("rationale", step.get("reason")),
+        "tier": step.get("tier"),
+    }
+
+
+def plan_out(row: PlanRow) -> dict[str, Any]:
+    """Incident detail `plans` item (docs/API.md)."""
+    return {
+        "id": format_id(PLAN_PREFIX, row.id),
+        "hypothesis_id": _opt_id(HYPOTHESIS_PREFIX, row.hypothesis_id),
+        "steps": [_plan_step_out(s) for s in row.steps],
+        "risk_tier": row.risk_tier,
+        "policy_decision": row.policy_decision,
+        "policy_reasons": list(row.policy_reasons),
+        "success_criteria": [dict(c) for c in row.success_criteria],
+        "simulation": dict(row.simulation) if row.simulation is not None else None,
+        "created_at": iso_z(row.created_at),
+    }
 
 
 class AutonomyOut(BaseModel):

@@ -21,6 +21,7 @@ from sentinel_executor.actions.base import (
     wait_healthy_or_reason,
 )
 from sentinel_executor.adapters.docker_adapter import (
+    DEPLOYED_AT_LABEL,
     VERSION_LABEL,
     container_name,
     labels_of,
@@ -57,8 +58,13 @@ async def preview(ctx: ActionContext, service: str, version: str) -> Preview:
     return out
 
 
-async def recreate(ctx: ActionContext, service: str, version: str) -> dict[str, Any]:
+async def recreate(
+    ctx: ActionContext, service: str, version: str, *, deployed_at: str | None = None
+) -> dict[str, Any]:
     image = image_for(ctx, version)
+    # Clones copy every label; a stale deploy time must not survive a redeploy or rollback.
+    stamp = deployed_at or ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+    labels = {VERSION_LABEL: version, DEPLOYED_AT_LABEL: stamp}
     if not await ctx.docker.image_exists(image):
         raise ActionFailed(f"image {image} does not exist locally; nothing changed")
     refs = await require_containers(ctx, service)
@@ -75,7 +81,7 @@ async def recreate(ctx: ActionContext, service: str, version: str) -> dict[str, 
             was_running=bool((info.get("State") or {}).get("Running")),
         )
         swaps.append(swap)
-        reason = await _swap_one(ctx, info, swap, image, version)
+        reason = await _swap_one(ctx, info, swap, image, labels)
         if reason is not None:
             restore_errors = await _undo(ctx, swaps)
             message = f"{name} on {image} failed: {reason}; restored previous containers"
@@ -104,7 +110,7 @@ async def recreate(ctx: ActionContext, service: str, version: str) -> dict[str, 
 
 
 async def _swap_one(
-    ctx: ActionContext, info: dict[str, Any], swap: _Swap, image: str, version: str
+    ctx: ActionContext, info: dict[str, Any], swap: _Swap, image: str, labels: dict[str, str]
 ) -> str | None:
     """Replace one container; returns None on success or the failure reason."""
     try:
@@ -114,7 +120,7 @@ async def _swap_one(
         await ctx.docker.rename(swap.old_id, swap.old_name)
         swap.renamed = True
         swap.new_id = await ctx.docker.clone_container(
-            info, swap.name, image=image, label_overrides={VERSION_LABEL: version}
+            info, swap.name, image=image, label_overrides=labels
         )
         await ctx.docker.start(swap.new_id)
         return await wait_healthy_or_reason(ctx, swap.new_id)

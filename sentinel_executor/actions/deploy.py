@@ -10,12 +10,15 @@ from sentinel_executor.actions.base import (
     ActionSpec,
     Preview,
     ServiceParams,
+    Timestamp,
     Version,
 )
 
 
 class Params(ServiceParams):
     version: Version
+    # Backdated deploy time (Chaos Lab S8, D-052); default: now.
+    deployed_at: Timestamp | None = None
 
 
 async def simulate(ctx: ActionContext, params: Params) -> Preview:
@@ -23,7 +26,9 @@ async def simulate(ctx: ActionContext, params: Params) -> Preview:
 
 
 async def run(ctx: ActionContext, params: Params) -> dict[str, Any]:
-    return await _recreate.recreate(ctx, params.service, params.version)
+    return await _recreate.recreate(
+        ctx, params.service, params.version, deployed_at=params.deployed_at
+    )
 
 
 SPEC = ActionSpec(Params, simulate, run)

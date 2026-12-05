@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from sentinel_brain import __version__
 from sentinel_brain.agents.investigation import InvestigationAgent
@@ -33,6 +33,7 @@ from sentinel_brain.api.errors import install_error_handlers
 from sentinel_brain.api.graph import router as graph_router
 from sentinel_brain.api.health import router as health_router
 from sentinel_brain.api.incidents import router as incidents_router
+from sentinel_brain.api.kb import router as kb_router
 from sentinel_brain.api.remediation_common import action_out, approval_out
 from sentinel_brain.api.services import router as services_router
 from sentinel_brain.api.settings import router as settings_router
@@ -49,9 +50,11 @@ from sentinel_brain.db.incident_repo import IncidentRepo
 from sentinel_brain.db.migrate import upgrade_to_head
 from sentinel_brain.db.remediation_repo import RemediationRepo
 from sentinel_brain.db.session import create_engine, make_sessionmaker
+from sentinel_brain.db.verification_repo import VerificationRepo
 from sentinel_brain.detection.config import load_detection_config
 from sentinel_brain.detection.engine import DetectionEngine
 from sentinel_brain.investigation.trace import RepoTraceSink
+from sentinel_brain.kb.repo import KBRepo
 from sentinel_brain.llm.client import LLMClient
 from sentinel_brain.llm.factory import build_gateway
 from sentinel_brain.llm.gateway import LLMCallRecord
@@ -60,6 +63,7 @@ from sentinel_brain.policy.engine import RulePolicyEngine
 from sentinel_brain.policy.executor_client import HttpExecutorClient
 from sentinel_brain.policy.model import AutonomyMode
 from sentinel_brain.settings import BrainSettings
+from sentinel_brain.verification.verifier import StoreVerifier
 
 log = logging.getLogger("sentinel_brain")
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
@@ -77,6 +81,7 @@ class Runtime:
     remediation: RemediationAgent | None = None
     executor: HttpExecutorClient | None = None
     audit: HashChainAuditLog | None = None
+    sessionmaker: async_sessionmaker[AsyncSession] | None = None
 
 
 async def _start_db(state: AppState, runtime: Runtime) -> None:
@@ -91,6 +96,9 @@ async def _start_db(state: AppState, runtime: Runtime) -> None:
         written = await sync_catalog(sessionmaker, state.catalog)
         state.repo = IncidentRepo(sessionmaker)
         state.remediation_store = RemediationRepo(sessionmaker)
+        state.verifications = VerificationRepo(sessionmaker)
+        state.kb = KBRepo(sessionmaker)
+        runtime.sessionmaker = sessionmaker
         runtime.audit = HashChainAuditLog(sessionmaker)
         state.audit = runtime.audit
         log.info("database migrated; catalog synced (%d rows written)", written)
@@ -151,7 +159,8 @@ async def _start_monitor(state: AppState, runtime: Runtime) -> None:
 async def _start_remediation(
     state: AppState, runtime: Runtime, tracker: ChangeTracker
 ) -> RemediationAgent | None:
-    """Policy engine + executor client + audit chain + Remediation agent (Phase 5)."""
+    """Policy engine + executor client + audit chain + Remediation agent (Phase 5) with the
+    Verifier and the knowledge base (Phase 6)."""
     settings = state.settings
     if state.repo is None or state.remediation_store is None or runtime.audit is None:
         return None
@@ -181,6 +190,10 @@ async def _start_remediation(
         default_autonomy=mode,
         approval_ttl_s=settings.approval_ttl_s,
         ticket_ttl_s=settings.ticket_ttl_s,
+        verifier=StoreVerifier(state.store, state.catalog),
+        verifications=state.verifications,
+        kb=state.kb,
+        progress=state.verification_progress,
     )
     await agent.start()
     await runtime.audit.append(
@@ -257,6 +270,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         settings_router,
         deploy_router,
         audit_router,
+        kb_router,
         ws_router,
     ):
         app.include_router(router)

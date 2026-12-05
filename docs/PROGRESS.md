@@ -8,7 +8,7 @@
 | 3 | Detection, alerts, correlation, incidents | **done** 2026-12-05 | `make verify-incidents` S9 → 0, S5 → 1 (root inventory); `make test` (382), `make lint` exit 0 |
 | 4 | Investigation, LLM RCA, grounding, fallback | **done** 2026-12-05 (real-key run pending) | `make verify-rca` S5 PASS (fallback, degraded flag); `make test` (629), `make lint` exit 0 |
 | 5 | Policy, executor, approvals, audit | **done** 2026-12-05 | `make verify-remediation` (R1 auto restart, R2 approved rollback, R3 audit intact); `make test`, `make lint` exit 0 |
-| 6 | Verification, alternatives, knowledge base | not started | |
+| 6 | Verification, alternatives, knowledge base | **done** 2026-12-05 | `make verify-healing` 3/3 (S8 restart→failed→rollback verified; S1 twice with "Seen before"; report + audit); `make test`, `make lint` exit 0 |
 | 7 | Dashboard | not started | |
 | 8 | Security hardening + injection scenario | not started | |
 | 9 | Differentiators (only if time allows) | not started | |
@@ -264,3 +264,60 @@ the wiring and `make verify-remediation`, then verified live.
   `make verify-rca`.
 - WebSocket TestClient tests flake under load (CancelledError); Phase 7 hardening.
 - Executor response details deviate slightly from the first API draft (D-049).
+
+
+### Phase 6: Verification, alternatives, knowledge base (2026-12-05) — done
+**How:** contracts first (`verification/model.py`, `kb/model.py`); two parallel sub-agents built the
+Verifier + verification repository and the knowledge base + Scribe report while Phase 5 was verified
+and committed; a third built the Phase 6 API; the main session integrated the Verifier, next-plan
+logic, undo and the KB into the Remediation agent, added S8's backdated deploy (D-005, D-052) and
+`make verify-healing`.
+
+**Built:**
+- **Verifier** (`verification/`, `db/verification_repo.py`, D-050): pre-action capture, per-action
+  criteria (D-006: isolation verifies the gateway; restart/rollback/scale/memory the target), targets
+  from the pre-incident baseline capped at the SLO, health wait <= 90 s then a 60 s window of 5 s
+  samples, outcomes `success | failed | worse`, live progress over WebSocket `verification.update`.
+- **Closed loop** (`agents/remediation.py`): success -> RESOLVED; failed -> re-diagnosis -> next
+  untried candidate; worse -> catalog inverse (scale/isolation) then next candidate; 3 attempts or no
+  candidate -> ESCALATED; a not-known-good version always makes rollback an alternative. Operator undo
+  (`POST /api/actions/{id}/undo`). The Monitor no longer resolves VERIFYING incidents.
+- **Knowledge base** (`kb/`, D-051): fingerprints + weighted similarity (>= 0.75), outcome stats per
+  (fingerprint, action), "Seen before" match stored as `kb` evidence at planning time, plan boost,
+  operator feedback; `GET /api/kb`, `POST /api/incidents/{id}/feedback`.
+- **Scribe** (`scribe/report.py`): `GET /api/incidents/{id}/report.md` with summary (MTTD/MTTR),
+  timeline, evidence (quarantined text withheld), hypotheses with ✓/✗ claims, actions, verification,
+  agent trace summary, cost and tokens, knowledge base; Markdown-escaped, deterministic.
+- Incident detail now carries plans, actions, approvals, verifications, `kb_match` and feedback.
+
+**Verified:**
+- `make lint` equivalent clean on the committed tree (ruff, ruff format, mypy strict: 255 files);
+  `pytest` 869 brain + 65 executor tests pass (plus demo-app suites).
+- `make verify-healing` **3/3** (LLM disabled, so the deterministic fallback RCA; autonomy auto):
+  - V1 (S8, payments v2 deployed "45 min ago"): INC-0014 → `restart_service` → verification
+    **failed** → re-diagnosis → `rollback_deployment(payments → v1)` approval → approved → verification
+    **success** → RESOLVED, payments on `shoplite:v1`; 177 s.
+  - V2 (S1 twice): INC-0017 RESOLVED by `restart_service` (verification success, no KB match yet);
+    INC-0018 RESOLVED the same way with **"Seen before: INC-0017, resolved by restart_service
+    (success 1/1)"** (KB-0004, similarity 1.0).
+  - V3: `INC-0018.md` report (8.4 kB) has every section; 4 KB entries; audit chain intact (124
+    entries).
+
+**Fixed during verification:**
+- Rollbacks kept the old image's `ENV` (v2's `BUG_MODE`), so the rollback's verification failed: the
+  executor drops the old image's ENV on an image change (D-053).
+- KB outcomes were recorded on a post-remediation fingerprint (restart side effects added signals),
+  so the second S1 never matched: outcomes now use the planning-time fingerprint, and the deploy flag
+  only counts deploys of the root service.
+- Rollbacks inherited a stale `sentinel.deployed_at` label: every recreate stamps it (D-054).
+- The verify harness started the next scenario while a reset-induced blip was about to open an
+  incident (it absorbed S1's anomalies): a clean slate must now hold for 90 s.
+- `scripts/chaos.sh` lost its exec bit (edited through the UNC path).
+
+**Known issues:**
+- A test reset (compose recreating payments) can open a short incident of its own; with the LLM
+  disabled one escalated (`bad_deployment`, no safe fix) and one requested approval to isolate
+  inventory (rejected by hand). Pending approvals are not withdrawn when symptoms clear.
+- Real-key RCA not run yet: needs `ant auth login` (or `ANTHROPIC_API_KEY` in `.env`), then
+  `make verify-rca`.
+- WebSocket TestClient tests can flake under load (one `--lf` rerun).

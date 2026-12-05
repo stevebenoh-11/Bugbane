@@ -111,3 +111,33 @@ def test_seeded_version_turns_the_next_start_into_a_version_change() -> None:
     assert change is not None and (change.kind, change.detail) == ("version_change", "v1 → v2")
     tracker.seed("payments", "v1")
     assert tracker.version("payments") == "v2"
+
+
+def _deploy_event(seconds: float, version: str, deployed_at: str) -> DockerEvent:
+    return DockerEvent(
+        ts=T0 + timedelta(seconds=seconds),
+        service="payments",
+        container="sentinel-payments-1",
+        action="start",
+        attributes={"sentinel.version": version, "sentinel.deployed_at": deployed_at},
+    )
+
+
+def test_deployed_at_label_backdates_a_version_change() -> None:
+    """D-005 (S8): a deploy labelled as 45 min old is no longer a recent change."""
+    tracker = ChangeTracker()
+    tracker.observe(_event("start", version="v1"))
+    old = (T0 - timedelta(minutes=45)).isoformat().replace("+00:00", "Z")
+    change = tracker.observe(_deploy_event(3600, "v2", old))
+    assert change is not None and change.kind == "version_change"
+    assert change.ts == T0 - timedelta(minutes=45)
+    now = T0 + timedelta(seconds=3700)
+    assert [c.kind for c in tracker.recent(now, window_s=1800)] == []
+
+
+def test_deployed_at_label_is_ignored_when_invalid_or_in_the_future() -> None:
+    for label in ("", "yesterday", "2026-12-05T10:00:00", "2099-01-01T00:00:00Z"):
+        tracker = ChangeTracker()
+        tracker.observe(_event("start", version="v1"))
+        change = tracker.observe(_deploy_event(60, "v2", label))
+        assert change is not None and change.ts == T0 + timedelta(seconds=60), label

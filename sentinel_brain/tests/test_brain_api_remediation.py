@@ -10,6 +10,7 @@ import asyncio
 import builtins
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ from sentinel_brain.api.state import AppState
 from sentinel_brain.db.remediation_repo import RemediationRepo
 from sentinel_brain.policy.model import (
     GENESIS_HASH,
+    ActionRow,
     ApprovalConflict,
     ApprovalDecision,
     ApprovalRow,
@@ -41,6 +43,7 @@ from sentinel_brain.policy.model import (
     DeploymentRecord,
     ExecutorError,
     PolicyDenied,
+    UndoConflict,
 )
 from sentinel_brain.tests.brain_api_support import make_state
 from sentinel_brain.tests.remediation_support import (
@@ -88,6 +91,7 @@ class FakeRemediation:
     repo: RemediationRepo | None = None
     decide_error: Exception | None = None
     deploy_error: Exception | None = None
+    undo_error: Exception | None = None
     executor: str | Exception = "ok"
     mode: AutonomyMode = "auto"
     calls: list[tuple[Any, ...]] = field(default_factory=list)
@@ -101,7 +105,9 @@ class FakeRemediation:
         assert self.repo is not None
         return await self.repo.decide_approval(approval_pk, decision, reason, user, at(30))
 
-    async def deploy(self, service: str, version: str, user: str) -> DeploymentRecord:
+    async def deploy(
+        self, service: str, version: str, user: str, *, deployed_at: datetime | None = None
+    ) -> DeploymentRecord:
         self.calls.append(("deploy", service, version, user))
         if self.deploy_error is not None:
             raise self.deploy_error
@@ -129,6 +135,28 @@ class FakeRemediation:
         if self.executor == "slow":
             await asyncio.sleep(5)
         return self.executor
+
+    async def undo(self, action_pk: int, reason: str, user: str) -> ActionRow:
+        """Records the inverse (`scale_in` for anything) as an approved operator action."""
+        self.calls.append(("undo", action_pk, reason, user))
+        if self.undo_error is not None:
+            raise self.undo_error
+        assert self.repo is not None
+        original = await self.repo.get_action(action_pk)
+        if original is None:
+            raise LookupError(f"action {action_pk} not found")
+        return await self.repo.create_action(
+            incident_id=original.incident_id,
+            plan_id=None,
+            action_id="scale_in",
+            params=dict(original.params),
+            risk_tier="T1",
+            origin="operator",
+            idempotency_key=f"UNDO:{action_pk}",
+            state="approved",
+            ts=at(40),
+            undo_of=action_pk,
+        )
 
 
 @dataclass
@@ -318,6 +346,7 @@ async def test_503_when_components_are_not_wired(env: Env) -> None:
         ("GET", "/api/approvals/APR-0001", None),
         ("POST", "/api/approvals/APR-0001", {"decision": "approve", "reason": "looks right"}),
         ("GET", "/api/actions", None),
+        ("POST", "/api/actions/ACT-0001/undo", {"reason": "made it worse"}),
         ("GET", "/api/settings/autonomy", None),
         ("PUT", "/api/settings/autonomy", {"mode": "off"}),
         ("POST", "/api/deploy", {"service": "payments", "version": "v2"}),
@@ -396,11 +425,106 @@ async def test_list_actions_shape_and_filters(env: Env) -> None:
         assert r.status_code in (400, 422), bad
 
 
-async def test_undo_is_not_implemented_yet(env: Env) -> None:
+async def _succeeded_scale_out(env: Env) -> int:
+    a = await env.repo.create_action(
+        incident_id=env.incident,
+        plan_id=None,
+        action_id="scale_out",
+        params={"service": "orders"},
+        risk_tier="T1",
+        origin="planner",
+        idempotency_key="INC-0001:scale",
+        state="pending",
+        ts=at(0),
+    )
+    await env.repo.update_action(a.id, state="succeeded", finished_at=at(3))
+    return a.id
+
+
+async def test_undo_202_returns_the_new_action(env: Env) -> None:
+    pk = await _succeeded_scale_out(env)
+    r = await env.client.post("/api/actions/ACT-0001/undo", json={"reason": "  made it worse  "})
+    assert r.status_code == 202
+    body = r.json()
+    assert set(body) == ACTION_KEYS
+    assert (body["id"], body["action_id"], body["origin"], body["undo_of"], body["state"]) == (
+        "ACT-0002",
+        "scale_in",
+        "operator",
+        "ACT-0001",
+        "approved",
+    )
+    assert body["incident_id"] == "INC-0001"
+    assert env.remediation.calls == [("undo", pk, "made it worse", "admin")]
+    listed = (await env.client.get("/api/actions?incident_id=INC-0001")).json()
+    assert [i["id"] for i in listed["items"]] == ["ACT-0002", "ACT-0001"]
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "code"),
+    [
+        (UndoConflict("action ACT-0001 is not succeeded"), 409, "conflict"),
+        (UndoConflict(), 409, "conflict"),
+        (LookupError("action 1 not found"), 404, "not_found"),
+        (
+            PolicyDenied(
+                Decision(
+                    outcome="deny",
+                    tier="T1",
+                    action_id="scale_in",
+                    params={},
+                    reasons=("scale_in cooldown active",),
+                )
+            ),
+            403,
+            "policy_denied",
+        ),
+        (ExecutorError("unavailable", "executor unreachable"), 503, "dependency_unavailable"),
+    ],
+)
+async def test_undo_errors(env: Env, error: Exception, status: int, code: str) -> None:
+    env.remediation.undo_error = error
     r = await env.client.post("/api/actions/ACT-0001/undo", json={"reason": "made it worse"})
-    assert r.status_code == 501
-    assert r.json()["error"]["code"] == "not_implemented"
-    assert "Phase 6" in r.json()["error"]["message"]
+    assert r.status_code == status
+    err = r.json()["error"]
+    assert err["code"] == code and err["message"]
+    if code == "policy_denied":
+        assert err["details"]["reasons"] == ["scale_in cooldown active"]
+
+
+async def test_undo_unknown_action_404(env: Env) -> None:
+    for missing in ("ACT-0099", "APR-0001", "nope"):
+        r = await env.client.post(f"/api/actions/{missing}/undo", json={"reason": "made it worse"})
+        assert r.status_code == 404 and r.json()["error"]["code"] == "not_found", missing
+
+
+@pytest.mark.parametrize(
+    "body", [{}, {"reason": "abc"}, {"reason": "   abcd   "}, {"reason": "x" * 501}]
+)
+async def test_undo_validates_the_reason(env: Env, body: dict[str, Any]) -> None:
+    r = await env.client.post("/api/actions/ACT-0001/undo", json=body)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "validation_error"
+    assert env.remediation.calls == []
+
+
+async def test_undo_needs_operator_when_auth_is_on(env: Env) -> None:
+    await _succeeded_scale_out(env)
+    password = "pw-for-tests"  # noqa: S105 - test fixture
+    env.state.settings = replace(env.state.settings, jwt_secret="s" * 40, admin_password=password)
+
+    def headers(role: str) -> dict[str, str]:
+        token = issue_token(env.state.settings, User("ops", role))  # type: ignore[arg-type]
+        return {"Authorization": f"Bearer {token}"}
+
+    body = {"reason": "made it worse"}
+    r = await env.client.post("/api/actions/ACT-0001/undo", json=body)
+    assert r.status_code == 401
+    r = await env.client.post("/api/actions/ACT-0001/undo", json=body, headers=headers("viewer"))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
+    assert env.remediation.calls == []
+    r = await env.client.post("/api/actions/ACT-0001/undo", json=body, headers=headers("operator"))
+    assert r.status_code == 202 and r.json()["undo_of"] == "ACT-0001"
+    assert env.remediation.calls == [("undo", 1, "made it worse", "ops")]
 
 
 # ---- settings ----------------------------------------------------------------------------------

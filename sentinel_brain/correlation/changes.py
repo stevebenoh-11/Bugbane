@@ -14,6 +14,8 @@ from sentinel_brain.collectors.model import DockerEvent
 from sentinel_brain.correlation.model import ChangeEvent, ChangeKind
 
 VERSION_ATTRIBUTE: Final = "sentinel.version"
+# D-005: a deploy can carry its own (earlier) deploy time, e.g. S8's 45-minute-old bad deploy.
+DEPLOYED_AT_ATTRIBUTE: Final = "sentinel.deployed_at"
 _ACTIONS: Final[dict[str, ChangeKind]] = {
     "start": "start",
     "die": "die",
@@ -49,7 +51,8 @@ class ChangeTracker:
             if version is not None:
                 self._versions[service] = version
             if previous is not None and version is not None and version != previous:
-                return self._add(event.ts, service, "version_change", f"{previous} → {version}")
+                ts = _deployed_at(event) or event.ts
+                return self._add(ts, service, "version_change", f"{previous} → {version}")
             detail = f"started {version}" if version else "started"
             return self._add(event.ts, service, "start", detail)
         if kind == "die":
@@ -83,3 +86,16 @@ class ChangeTracker:
         change = ChangeEvent(ts=ts, service=service, kind=kind, detail=detail)
         self._events.append(change)
         return change
+
+
+def _deployed_at(event: DockerEvent) -> datetime | None:
+    """The `sentinel.deployed_at` label when it is a valid UTC time no later than the event
+    (a label can only backdate a deploy, never move it into the future)."""
+    raw = event.attributes.get(DEPLOYED_AT_ATTRIBUTE) or ""
+    try:
+        ts = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if ts.tzinfo is None or ts > event.ts:
+        return None
+    return ts

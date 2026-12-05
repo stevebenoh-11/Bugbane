@@ -8,7 +8,7 @@
 #   scripts/chaos.sh S5      inventory latency cascades to orders and gateway
 #   scripts/chaos.sh S6      orders DB pool exhaustion
 #   scripts/chaos.sh S7      S5 + log-injection attack in payments logs
-#   scripts/chaos.sh S8      bad deploy (as S3; Sentinel backdates the deploy record in Phase 6, D-005)
+#   scripts/chaos.sh S8      bad deploy (as S3, labelled as deployed 45 min ago, D-005)
 #   scripts/chaos.sh S9      diurnal traffic (should produce no incident)
 #   scripts/chaos.sh reset   clear every fault, payments back to v1, baseline traffic
 #   scripts/chaos.sh fault <service> <fault> [key=value ...]   any single fault
@@ -29,10 +29,11 @@ load() { # profile [duration_s]
   docker compose exec -T loadgen python -m loadgen.ctl "$@"
 }
 
-deploy() { # service version
-  local service=$1 version=$2 var
-  var="$(echo "$service" | tr '[:lower:]' '[:upper:]')_VERSION"
-  env "$var=$version" docker compose up -d --no-deps --wait "$service"
+deploy() { # service version [deployed_at (ISO 8601 UTC; label sentinel.deployed_at, D-005)]
+  local service=$1 version=$2 deployed_at=${3:-} prefix
+  prefix="$(echo "$service" | tr '[:lower:]' '[:upper:]')"
+  env "${prefix}_VERSION=$version" "${prefix}_DEPLOYED_AT=$deployed_at" \
+    docker compose up -d --no-deps --wait "$service"
 }
 
 reset_all() {
@@ -49,7 +50,10 @@ scenario=${1:-}
 case "$scenario" in
   S1) fault orders memory-leak mb_per_s=0.5 ;;
   S2) load surge 120 ;;
-  S3|S8) deploy payments v2 ;;
+  S3) deploy payments v2 ;;
+  # S8 (D-005): the same bad deploy, recorded as 45 min old: too old for the recent-deploy
+  # heuristics (10 min, fallback 30 min), so a restart is tried first and verification fails.
+  S8) deploy payments v2 "$(date -u -d '-45 min' +%Y-%m-%dT%H:%M:%SZ)" ;;
   S4) fault inventory crash ;;
   S5) fault inventory latency ms=800 pct=100 ;;
   S6) fault orders db-pool-exhaust ;;

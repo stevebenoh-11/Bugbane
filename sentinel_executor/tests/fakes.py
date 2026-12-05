@@ -90,6 +90,11 @@ class FakeDocker:
     def __init__(self) -> None:
         self.containers: dict[str, FakeContainer] = {}
         self.images: set[str] = {"shoplite:v1", "shoplite:v2"}
+        # The images' own ENV (Docker also lists it in each container's Config.Env).
+        self.image_envs: dict[str, list[str]] = {
+            "shoplite:v1": ["VERSION=v1", "BUG_MODE=none"],
+            "shoplite:v2": ["VERSION=v2", "BUG_MODE=slow_query_and_500s"],
+        }
         self.unhealthy_images: set[str] = set()
         self.calls: list[tuple[str, str, dict[str, str], Any]] = []
         self._seq = 0
@@ -195,7 +200,10 @@ class FakeDocker:
 
         if m := re.fullmatch(r"/images/(.+)/json", path):
             if m.group(1) in self.images:
-                return httpx.Response(200, json={"Id": "sha256:x", "RepoTags": [m.group(1)]})
+                env = self.image_envs.get(m.group(1), [])
+                return httpx.Response(
+                    200, json={"Id": "sha256:x", "RepoTags": [m.group(1)], "Config": {"Env": env}}
+                )
             return _error(404, f"No such image: {m.group(1)}")
 
         if method == "POST" and path == "/containers/create":

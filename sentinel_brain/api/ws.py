@@ -1,7 +1,8 @@
 """WebSocket /ws: server -> client push of live state (contract in docs/API.md).
 
 Phase 2 sends `metrics.tick` after every internal `telemetry.tick`. Phase 3 also forwards the bus
-events `anomaly.new`, `incident.created`, `incident.updated` (Phase 4: `agent.trace`) unchanged as
+events `anomaly.new`, `incident.created`, `incident.updated` (Phase 4: `agent.trace`; Phase 5:
+`approval.requested`, `action.executed`; Phase 6: `verification.update`) unchanged as
 `{"type", "ts", "data"}` (their publishers put the API-shaped object in `data`). Each connection
 owns one bounded bus subscription: the bus drops a slow client's oldest events, never blocks the
 publisher or other clients; queued ticks are coalesced into one.
@@ -37,6 +38,7 @@ FORWARDED_EVENTS: Final = (
     "agent.trace",
     "approval.requested",
     "action.executed",
+    "verification.update",  # Phase 6: verification object, partial while `pending`
 )
 # Ticks are coalesced, so the queue mostly buffers bursts of anomaly/incident events.
 CLIENT_QUEUE_SIZE: Final = 64

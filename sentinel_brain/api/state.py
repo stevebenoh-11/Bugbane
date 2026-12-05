@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import Request, WebSocket
 from starlette.requests import HTTPConnection
@@ -15,8 +15,10 @@ from sentinel_brain.bus import EventBus
 from sentinel_brain.catalog import Catalog
 from sentinel_brain.collectors.store import TelemetryStore
 from sentinel_brain.correlation.graph import BlastRadius
+from sentinel_brain.kb.model import KnowledgeBase
 from sentinel_brain.policy.model import AuditReader, RemediationService, RemediationStore
 from sentinel_brain.settings import BrainSettings
+from sentinel_brain.verification.model import VerificationStore
 
 if TYPE_CHECKING:  # incident_repo imports iso_z from here
     from sentinel_brain.db.incident_repo import IncidentRepo
@@ -57,6 +59,12 @@ class AppState:
     remediation: RemediationService | None = None
     remediation_store: RemediationStore | None = None
     audit: AuditReader | None = None
+    # Phase 6: knowledge base (GET /api/kb, feedback) and verifications (incident detail).
+    # `verification_progress`: verification pk -> latest partial result of a running window
+    # (the Verifier's progress dict), overlaid on `pending` rows; removed when it finishes.
+    kb: KnowledgeBase | None = None
+    verifications: VerificationStore | None = None
+    verification_progress: dict[int, Mapping[str, Any]] = field(default_factory=dict)
 
 
 def require_repo(state: AppState) -> IncidentRepo:

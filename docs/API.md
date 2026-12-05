@@ -333,14 +333,16 @@ The summary object plus:
       "window_s": 60,
       "started_at": "2026-12-05T10:16:40Z",
       "finished_at": "2026-12-05T10:17:40Z",
-      "criteria": [{"label": "p95 ≤ 1.2× baseline", "target": 99.6, "observed": 84.2, "passed": true}],
-      "samples": {"p95_ms": [["2026-12-05T10:16:45Z", 86.0]], "mem_mb": [["2026-12-05T10:16:45Z", 62.0]]},
-      "pre_action": {"p95_ms": 140.0, "mem_mb": 238.0},
+      "criteria": [{"label": "orders p95 ≤ 1.2× baseline (99.6 ms)", "target": 99.6, "observed": 84.2, "passed": true}],
+      "samples": {"orders.p95_ms": [["2026-12-05T10:16:45Z", 86.0]], "orders.mem_mb": [["2026-12-05T10:16:45Z", 62.0]]},
+      "pre_action": {"ts": "2026-12-05T10:16:38Z", "orders.p95_ms": 140.0, "orders.mem_mb": 238.0, "orders.health": "healthy"},
       "outcome": "success"
     }
   ],
   "kb_match": {"entry_id": "KB-0002", "similarity": 0.92, "incident_id": "INC-0001",
-               "action_id": "restart_service", "success_count": 3, "failure_count": 0},
+               "action_id": "restart_service", "resolution_action_id": "restart_service",
+               "success_count": 3, "failure_count": 0,
+               "label": "Seen before: INC-0001, resolved by restart_service (success 3/3)"},
   "feedback": {"rating": null}
 }
 ```
@@ -352,8 +354,12 @@ The summary object plus:
   `[QUARANTINED: suspicious instruction-like content, id EV-xx]`.
 - hypothesis `status`: `accepted` | `rejected` | `ungrounded`. `rca_status`: `CONCLUSIVE` | `INCONCLUSIVE`.
 - `risk_tier`: `T0` | `T1` | `T2` | `T3`. `policy_decision`: `auto` | `approval` | `deny`.
-- verification `outcome`: `pending` | `success` | `failed` | `worse`.
-- `kb_match` is `null` when no entry has similarity ≥ 0.75.
+- verification `outcome`: `pending` | `success` | `failed` | `worse`. `samples` and `pre_action` keys are
+  `service.signal` (health samples: 1.0 healthy, 0.0 otherwise). A `pending` verification carries the
+  live window (`criteria` with interim `observed`/`passed`, `samples`, `elapsed_s`); the same object is
+  pushed as WebSocket `verification.update`. `notify_oncall` is never verified (D-050).
+- `kb_match` is `null` when no entry has similarity ≥ 0.75; it is captured when the incident is planned
+  (D-051).
 
 ### `GET /api/incidents/{id}/trace`
 ```json

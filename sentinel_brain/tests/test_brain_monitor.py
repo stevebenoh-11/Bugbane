@@ -174,8 +174,9 @@ async def test_start_closes_anomalies_left_open_by_a_previous_run(tmp_path: Path
         assert monitor.status() == "down"
 
 
-async def test_verifying_incident_resolves_once_symptoms_stay_quiet(tmp_path: Path) -> None:
-    """D-046 interim verification: a remediated (VERIFYING) incident resolves after 120 s quiet."""
+async def test_verifying_incident_is_left_to_the_verifier(tmp_path: Path) -> None:
+    """VERIFYING belongs to the Verifier (Phase 6): quiet symptoms never resolve it, and the
+    Monitor keeps ticking (regression: a VERIFYING incident once crashed every tick)."""
     catalog = load_catalog(DEFAULT_SERVICES_PATH)
     world = World()
     bus = EventBus(clock=lambda: world.now)
@@ -209,7 +210,4 @@ async def test_verifying_incident_resolves_once_symptoms_stay_quiet(tmp_path: Pa
         assert monitor.last_error is None
         detail = await repo.incident_detail(pk)
         assert detail is not None
-        assert detail.state == "RESOLVED"
-        assert detail.timeline[-1].message == (
-            "verified: symptoms quiet for 120 s after remediation"
-        )
+        assert detail.state == "VERIFYING"

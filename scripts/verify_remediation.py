@@ -26,6 +26,7 @@ import _auth
 BRAIN = "http://127.0.0.1:8000"
 TERMINAL = {"RESOLVED", "ESCALATED", "FAILED"}
 CLEAN_SLATE_TIMEOUT_S = 420
+SETTLE_S = 90  # quiet period after a reset before the next scenario
 DETECT_TIMEOUT_S = 180
 PLAN_TIMEOUT_S = 180
 EXEC_TIMEOUT_S = 240
@@ -87,15 +88,24 @@ def wait(what: str, timeout_s: float, probe: Any, every_s: float = 5) -> Any:
     raise TimeoutError(f"timed out after {timeout_s:.0f} s waiting for {what}")
 
 
-def wait_clean_slate() -> None:
+def wait_clean_slate(settle_s: float = SETTLE_S) -> None:
+    """No active incident, held for `settle_s`: a reset (container recreate) can itself cause a
+    short blip that opens an incident a few tens of seconds later; it must surface and close
+    before the next scenario starts, or it would absorb that scenario's anomalies."""
+    quiet_since: list[float] = []
+
     def clean() -> bool:
         active = [i for i in incidents() if i["state"] not in TERMINAL]
         if active:
             names = ", ".join(f"{i['id']} {i['state']}" for i in active)
             print(f"  waiting for active incidents to close: {names}", flush=True)
-        return not active
+            quiet_since.clear()
+            return False
+        if not quiet_since:
+            quiet_since.append(time.monotonic())
+        return time.monotonic() - quiet_since[0] >= settle_s
 
-    wait("a clean slate", CLEAN_SLATE_TIMEOUT_S, clean, every_s=20)
+    wait("a clean slate", CLEAN_SLATE_TIMEOUT_S + settle_s, clean, every_s=10)
 
 
 def new_incident(after: int, root: str) -> dict[str, Any]:

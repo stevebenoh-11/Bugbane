@@ -35,8 +35,11 @@ from sentinel_brain.db.models import (
     TIMELINE_MESSAGE_LEN,
     TRACE_AGENTS,
     TRACE_STEP_LEN,
+    Action,
+    ActionPlan,
     AgentTrace,
     Anomaly,
+    Approval,
     Evidence,
     Incident,
     IncidentAnomaly,
@@ -44,6 +47,9 @@ from sentinel_brain.db.models import (
     LLMCall,
 )
 from sentinel_brain.db.models import Hypothesis as HypothesisRow
+from sentinel_brain.db.remediation_repo import _action as action_row
+from sentinel_brain.db.remediation_repo import _approval as approval_row
+from sentinel_brain.db.remediation_repo import _plan as plan_row
 from sentinel_brain.detection.model import AnomalyCandidate, AnomalyKind, DetectorName, Severity
 from sentinel_brain.investigation.model import (
     QUARANTINE_TEXT,
@@ -57,6 +63,7 @@ from sentinel_brain.investigation.model import (
 )
 from sentinel_brain.investigation.sanitize import fill_quarantine_ref
 from sentinel_brain.llm.gateway import LLMCallRecord
+from sentinel_brain.policy.model import ActionRow, ApprovalRow, PlanRow
 
 ANOMALY_PREFIX: Final = "AN"
 INCIDENT_PREFIX: Final = "INC"
@@ -349,6 +356,19 @@ def _evidence_out(row: Evidence) -> dict[str, Any]:
         "captured_at": iso_z(row.captured_at),
         "quarantined": row.quarantined,
     }
+
+
+# Keys the evidence layer may add to a payload that are not part of the `kb_match` object.
+_KB_EVIDENCE_EXTRA_KEYS: Final = frozenset({"values", "entities"})
+
+
+def _kb_match_out(evidence: Sequence[Evidence]) -> dict[str, Any] | None:
+    """Incident detail `kb_match`: the payload of the newest non-quarantined `kb` evidence (the
+    planner stores `kb.repo.kb_match_out(m)` there), without evidence-only keys; None if absent."""
+    for row in sorted(evidence, key=lambda e: e.id, reverse=True):
+        if row.kind == "kb" and not row.quarantined and isinstance(row.payload, Mapping):
+            return {k: v for k, v in row.payload.items() if k not in _KB_EVIDENCE_EXTRA_KEYS}
+    return None
 
 
 def _ref_id(ref: str) -> int | None:
@@ -647,8 +667,39 @@ class IncidentRepo:
             hypotheses=[_hypothesis_out(h) for h in hypotheses],
             rca_status=row.rca_status,
             missing_information=list(row.missing_information or []),
-            feedback=row.feedback if row.feedback is not None else _no_feedback(),
+            kb_match=_kb_match_out(evidence),
+            feedback=dict(row.feedback) if row.feedback is not None else _no_feedback(),
         )
+
+    async def remediation_rows(
+        self, incident_id: int
+    ) -> tuple[list[PlanRow], list[ActionRow], list[ApprovalRow]]:
+        """The incident's plans, ledger actions and approvals, each oldest first (incident detail
+        `plans`/`actions`/`approvals`). NotFoundError for an unknown incident."""
+        async with self._sm() as session:
+            await self._incident(session, incident_id)
+            plans = await session.scalars(
+                select(ActionPlan)
+                .where(ActionPlan.incident_id == incident_id)
+                .order_by(ActionPlan.id)
+            )
+            plan_rows = [plan_row(p) for p in plans]
+            actions = await session.scalars(
+                select(Action).where(Action.incident_id == incident_id).order_by(Action.id)
+            )
+            action_rows = [action_row(a) for a in actions]
+            approvals = await session.scalars(
+                select(Approval).where(Approval.incident_id == incident_id).order_by(Approval.id)
+            )
+            approval_rows = [approval_row(a) for a in approvals]
+        return plan_rows, action_rows, approval_rows
+
+    async def set_feedback(self, incident_id: int, feedback: Mapping[str, Any]) -> None:
+        """Replace the incident's operator feedback (`{rating, comment, by, at}`, JSON-ready).
+        NotFoundError for an unknown incident."""
+        async with self._sm() as session, session.begin():
+            row = await self._incident(session, incident_id, for_update=True)
+            row.feedback = dict(feedback)  # new object: JSON columns only track reassignment
 
     async def list_anomalies(
         self,

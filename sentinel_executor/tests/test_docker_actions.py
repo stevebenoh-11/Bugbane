@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
@@ -239,6 +240,35 @@ async def test_increase_memory_is_capped_at_one_gib(
 
 
 # ---------- rollback / deploy ----------
+async def test_rollback_drops_the_old_images_env_so_the_new_image_applies_its_own(
+    client: httpx.AsyncClient, tickets: TicketFactory, docker: FakeDocker
+) -> None:
+    """Regression (Phase 6 S8): Docker lists image ENV in Config.Env; cloning it pinned
+    BUG_MODE=slow_query_and_500s from v2 onto the rolled-back v1 container."""
+    old = docker.by_service("payments")[0]
+    old.image = "shoplite:v2"
+    old.labels["sentinel.version"] = "v2"
+    old.env = [*old.env, "VERSION=v2", "BUG_MODE=slow_query_and_500s", "EXTRA=kept"]
+
+    resp = await execute(
+        client, tickets, "rollback_deployment", {"service": "payments", "target_version": "v1"}
+    )
+
+    assert resp.json()["status"] == "succeeded", resp.json()
+    [new] = docker.by_service("payments")
+    assert new.image == "shoplite:v1"
+    assert "BUG_MODE=slow_query_and_500s" not in new.env
+    assert "VERSION=v2" not in new.env
+    assert "EXTRA=kept" in new.env and "SERVICE_NAME=payments" in new.env
+
+
+def test_clone_spec_keeps_env_when_the_image_is_unchanged() -> None:
+    info = stack().by_service("orders")[0].inspect()
+    info["Config"]["Env"] = [*info["Config"]["Env"], "BUG_MODE=none"]
+    same = clone_spec(info, old_image_env=["BUG_MODE=none"])
+    assert "BUG_MODE=none" in same["Env"]
+
+
 async def test_rollback_recreates_with_same_wiring_and_only_image_and_version_changed(
     client: httpx.AsyncClient, tickets: TicketFactory, docker: FakeDocker
 ) -> None:
@@ -262,6 +292,8 @@ async def test_rollback_recreates_with_same_wiring_and_only_image_and_version_ch
     assert new.name == "sentinel-gateway-1"
     assert new.state == "running"
     assert new.image == "shoplite:v1"
+    stamp = new.labels.pop("sentinel.deployed_at")
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", stamp)
     assert new.labels == {**old_labels, "sentinel.version": "v1"}
     assert wiring(new) == before
     assert new.host_config["PortBindings"] == old.host_config["PortBindings"]
@@ -326,6 +358,29 @@ async def test_deploy_upgrades_every_replica(
     assert all(c.image == "shoplite:v2" for c in after)
     assert all(c.labels["sentinel.version"] == "v2" for c in after)
     assert all(c.networks == {"shopnet": ["orders"]} for c in after)
+
+
+async def test_deploy_stamps_a_backdated_deploy_time_and_rollback_replaces_it(
+    client: httpx.AsyncClient, tickets: TicketFactory, docker: FakeDocker
+) -> None:
+    params = {"service": "payments", "version": "v2", "deployed_at": "2026-12-05T09:30:00Z"}
+    resp = await execute(client, tickets, "deploy", params)
+    assert resp.json()["status"] == "succeeded"
+    [c] = docker.by_service("payments")
+    assert c.labels["sentinel.deployed_at"] == "2026-12-05T09:30:00Z"
+
+    # A clone copies every label: the rollback must not inherit the old deploy time.
+    resp = await execute(
+        client, tickets, "rollback_deployment", {"service": "payments", "target_version": "v1"}
+    )
+    assert resp.json()["status"] == "succeeded"
+    [c] = docker.by_service("payments")
+    assert c.labels["sentinel.version"] == "v1"
+    assert c.labels["sentinel.deployed_at"] != "2026-12-05T09:30:00Z"
+
+    bad = {"service": "payments", "version": "v2", "deployed_at": "yesterday; rm -rf"}
+    resp = await execute(client, tickets, "deploy", bad)
+    assert resp.status_code == 422 or resp.json()["status"] != "succeeded"
 
 
 async def test_rollback_simulation_warns_about_a_missing_image(

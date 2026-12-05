@@ -342,3 +342,49 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   port bindings. The executor refuses to start without `EXECUTOR_SHARED_SECRET`.
 - **Reason:** the brain must know what a replayed ticket did (kill-brain demo, D-007), and a refused
   ticket must be safely retryable.
+
+## D-050 Verification closes the loop; re-diagnosis is deterministic (Phase 6)
+- **Problem:** BUILD_PLAN 8.7 needs per-action success criteria, auto-undo on `worse` and a next plan
+  on failure; the Phase 5 interim (D-046) let the Monitor resolve VERIFYING incidents after 120 s quiet.
+- **Choice:** the Remediation agent captures pre-action telemetry, runs the `StoreVerifier` after every
+  executed action (health wait <= 90 s, then a 60 s window of 5 s samples; criteria per D-006, targets
+  from the pre-incident baseline, capped at the SLO) and decides: `success` -> RESOLVED; `failed` ->
+  INVESTIGATING -> deterministic re-diagnosis -> DIAGNOSED -> next untried candidate; `worse` -> the
+  catalog inverse when one exists (scale_out <-> scale_in, isolate <-> unisolate; restarts, rollbacks,
+  memory raises and cache flushes have none) then the next candidate; 3 attempts or no candidate left
+  -> ESCALATED. The Monitor no longer resolves VERIFYING. `notify_oncall` is not verified (escalates).
+  Whenever the root service runs a version that is not known-good, a rollback is always among the
+  candidates, and re-diagnosis puts it first after a failed attempt (D-005: an older deploy is a weaker
+  suspect, not an innocent one). The re-diagnosis is a traced `diagnoser` step, not a new LLM call.
+- **Reason:** every outcome is decided from the same telemetry the dashboard shows; no LLM call sits
+  between a failed fix and the next one, and a missing collector sample yields `failed`, never `worse`
+  (no undo on a monitoring gap).
+
+## D-051 Knowledge base storage and matching (Phase 6)
+- **Choice:** fingerprint = root service, category, anomalous signals (log:N -> log), <= 3 log
+  templates, recent-deploy flag; similarity = 0.30 service + 0.30 category + 0.25 Jaccard(signals) +
+  0.10 Jaccard(templates) + 0.05 deploy flag (a different service or category can never reach 0.75).
+  Every verification outcome updates the most similar entry for the same action (or creates one). At
+  planning time the best match (>= 0.75) is stored as `kb` evidence (the incident detail's `kb_match`,
+  stable even after the incident's own outcome updates the entry) and moves the action that resolved
+  it to the front when its success rate is > 0.5. Operator feedback (up/down, one per incident) is
+  kept inside the entry's fingerprint JSON under a reserved key (no migration needed).
+- **Reason:** cheap, explainable matching ("Seen before: INC-0001, resolved by restart_service
+  (success 3/3)") that improves planning without an embedding model.
+
+## D-052 S8 deploy age comes from a container label (Phase 6)
+- **Choice:** `scripts/chaos.sh S8` deploys payments v2 with label `sentinel.deployed_at` = now - 45 min;
+  the change tracker dates the version change from that label (only ever earlier than the start
+  event), so neither the 10 min heuristic nor the 30 min fallback rule calls it a recent deploy. The
+  deployment ledger still records the version when Sentinel observes it.
+- **Reason:** implements D-005 without special-casing the planner or the Diagnoser.
+
+## D-053 A recreate onto a new image drops the old image's ENV (Phase 6)
+- **Problem:** Docker reports an image's `ENV` inside each container's `Config.Env`; D-009's clone
+  copied it, so rolling payments back from v2 to v1 kept v2's `BUG_MODE=slow_query_and_500s` (found
+  by S8: the rollback's verification failed with the same 29% errors; Phase 5's R2 only checked the
+  image tag).
+- **Choice:** when the image changes, the executor inspects the old image and drops exactly its
+  `KEY=value` ENV entries from the copied env; compose-provided env is kept, and the new image
+  applies its own defaults. Same image: env copied unchanged.
+- **Reason:** a rollback must run the target version's code *and* configuration defaults.

@@ -10,7 +10,8 @@ DASH := dashboard
 PYPINS := --python-version 3.12
 
 .PHONY: help install lock check-node images up down reset logs ps test test-py test-ui lint lint-py \
-	    lint-ui fmt chaos verify-chaos verify-telemetry verify-incidents verify-rca verify-remediation demo eval deploy
+	    lint-ui fmt chaos verify-chaos verify-telemetry verify-incidents verify-rca verify-remediation \
+	    verify-healing demo eval deploy
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -109,6 +110,9 @@ verify-rca: $(BIN)/.installed ## Phase 4 acceptance: S5/S3/S1 -> correct root + 
 
 verify-remediation: $(BIN)/.installed ## Phase 5 acceptance: auto restart, approved rollback, audit chain (S="R1 R3" to pick)
 	$(BIN)/python scripts/verify_remediation.py $(S)
+
+verify-healing: $(BIN)/.installed ## Phase 6 acceptance: S8 restart->rollback, S1 twice "Seen before", report (S="V1" to pick)
+	$(BIN)/python scripts/verify_healing.py $(S)
 
 # ---------- later phases ----------
 eval: ## Run the evaluation harness (Phase 10)
