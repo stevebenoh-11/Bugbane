@@ -9,7 +9,7 @@
 | 4 | Investigation, LLM RCA, grounding, fallback | **done** 2026-12-05 (real-key run pending) | `make verify-rca` S5 PASS (fallback, degraded flag); `make test` (629), `make lint` exit 0 |
 | 5 | Policy, executor, approvals, audit | **done** 2026-12-05 | `make verify-remediation` (R1 auto restart, R2 approved rollback, R3 audit intact); `make test`, `make lint` exit 0 |
 | 6 | Verification, alternatives, knowledge base | **done** 2026-12-05 | `make verify-healing` 3/3 (S8 restart→failed→rollback verified; S1 twice with "Seen before"; report + audit); `make test`, `make lint` exit 0 |
-| 7 | Dashboard | not started | |
+| 7 | Dashboard | **done** 2026-12-05 | Playwright smoke (login → incident → timeline) and full S1 from the Chaos Lab to Resolved in the UI; `make test`, `make lint` exit 0 |
 | 8 | Security hardening + injection scenario | not started | |
 | 9 | Differentiators (only if time allows) | not started | |
 | 10 | Evaluation harness | not started | |
@@ -321,3 +321,60 @@ logic, undo and the KB into the Remediation agent, added S8's backdated deploy (
 - Real-key RCA not run yet: needs `ant auth login` (or `ANTHROPIC_API_KEY` in `.env`), then
   `make verify-rca`.
 - WebSocket TestClient tests can flake under load (one `--lf` rerun).
+
+### Phase 7: Dashboard (2026-12-05) — done
+**How:** contracts first (`api/client.ts`, `live/live.ts`, `auth/auth.tsx`); three parallel
+sub-agents built the incident page, the shell + remaining pages + serving, and the backend Chaos Lab
+and security-events APIs while Phase 6 was verified; the main session integrated them (routers,
+compose, backdated deploys for S8, e2e runner) and ran the acceptance.
+
+**Built:**
+- **Shell** (React 19, react-router, lazy pages): login gate (anonymous admin when auth is off),
+  sidebar with pending-approval count, live status (Live / Connecting / Polling 5s), component
+  health dots, DEGRADED MODE / LEARNING BASELINE / BRAIN UNREACHABLE banners, admin-only autonomy
+  toggle.
+- **Live data:** one shared WebSocket with backoff; `useLiveQuery` refetches on matching events,
+  once after a reconnect, and polls every 5 s while the socket is down; stale responses never
+  overwrite newer ones.
+- **Pages:** Overview (KPIs, health map with React Flow: health colours, rps-weighted edges,
+  animated blast radius, click-through), Incidents (state filter in the URL), Incident detail
+  (timeline stages, evidence, hypotheses with claim checks, plans, approvals inline, live
+  verification progress, KB "Seen before" callout, feedback, report download), Approvals (countdown,
+  reasoned approve/reject), Chaos Lab (S1-S9, reset, deploy v1/v2, read-only for viewers), Security
+  events, Knowledge base, Evaluation (Recharts, AI vs rules-only), Audit (paging, integrity check,
+  JSON export).
+- **Backend:** `POST /api/chaos/{S1..S9}` and `/api/chaos/reset` (HTTP proxy to the shop's
+  token-guarded `/chaos/*` and the load generator; S3/S8 through signed operator deploys; audited;
+  D-055), `GET /api/security/events` (quarantines, policy denials, unknown actions, rejected
+  tickets). Operator deploys can be backdated (S8), and every recreate stamps
+  `sentinel.deployed_at` (D-054).
+- **Serving:** nginx-unprivileged image (read-only, non-root, `127.0.0.1:3000`) proxying `/api` and
+  `/ws` to the brain; Vite dev/preview proxy the same (D-056).
+- **Tests:** Vitest + Testing Library for the pages and the live layer; Playwright smoke
+  (`e2e/smoke.spec.ts`) and an opt-in full S1 run (`e2e/s1.spec.ts`, `SENTINEL_E2E_S1=1`), run by
+  `make e2e` in the official Playwright image.
+
+**Verified:**
+- Committed tree: ruff, ruff format, mypy strict (265 files) clean; pytest (brain incl. 2 new API
+  suites, executor, demo app) passes; dashboard `tsc -b`, e2e `tsc`, oxlint (0 warnings), Vitest 60
+  tests, `vite build` pass.
+- Live stack: brain on `shopnet` (resolves the shop services), dashboard container healthy on
+  `127.0.0.1:3000`, SPA deep links served, `/api` proxied (401 without a token), WebSocket live.
+- `make e2e` smoke (`e2e/smoke.spec.ts`): logs in through the UI, opens an incident, sees the
+  timeline: **pass** (1.3 s).
+- Full S1 from the UI alone (`SENTINEL_E2E_S1=1`, `e2e/s1.spec.ts`): Chaos Lab "Run S1" → INC-0020
+  appears in the list → its page walks Detected → Correlated → Investigating → Diagnosed → Planned →
+  Executed → Verifying → **Resolved** (`restart_service`, verification 4/4, "Seen before: INC-0019 …
+  success 3/3"): **pass** in 3.7 min, screenshots of each stage.
+
+**Fixed during verification:**
+- Plan success criteria rendered as `(.p95_ms <= undefined)`: the brain sends the catalog form
+  (`value`, `window_s`); the UI accepts both forms and API.md shows the real one.
+- The S1 spec opened the highest-priority incident instead of the new one (list is sorted by
+  priority); it now opens the new incident by id.
+- Chromium could not start on the WSL host (missing `libnss3`/`libasound2`, no sudo): e2e runs in the
+  official Playwright image (D-056).
+
+**Known issues:**
+- `health.update` is in the event table but never published; the layout refreshes health every 15 s.
+- The Overview's first paint is a skeleton for ~1 s while five resources load.

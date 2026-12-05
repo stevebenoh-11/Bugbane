@@ -28,6 +28,8 @@ from sentinel_brain.api.approvals import router as approvals_router
 from sentinel_brain.api.audit import router as audit_router
 from sentinel_brain.api.auth import log_auth_mode
 from sentinel_brain.api.auth import router as auth_router
+from sentinel_brain.api.chaos import LAB_ATTR
+from sentinel_brain.api.chaos import router as chaos_router
 from sentinel_brain.api.deploy import router as deploy_router
 from sentinel_brain.api.errors import install_error_handlers
 from sentinel_brain.api.graph import router as graph_router
@@ -35,6 +37,9 @@ from sentinel_brain.api.health import router as health_router
 from sentinel_brain.api.incidents import router as incidents_router
 from sentinel_brain.api.kb import router as kb_router
 from sentinel_brain.api.remediation_common import action_out, approval_out
+from sentinel_brain.api.security import APP_STATE_ATTR as SECURITY_EVENTS_ATTR
+from sentinel_brain.api.security import SqlSecurityEvents
+from sentinel_brain.api.security import router as security_router
 from sentinel_brain.api.services import router as services_router
 from sentinel_brain.api.settings import router as settings_router
 from sentinel_brain.api.state import AppState
@@ -214,6 +219,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     state: AppState = app.state.sentinel
     runtime: Runtime = app.state.runtime
     await _start_db(state, runtime)
+    if runtime.sessionmaker is not None:  # Security events read the evidence and audit tables.
+        setattr(app.state, SECURITY_EVENTS_ATTR, SqlSecurityEvents(runtime.sessionmaker))
     _start_llm(state, runtime)
     await _start_monitor(state, runtime)  # subscribe before the first tick
     if state.settings.collectors_enabled:
@@ -237,6 +244,9 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             await runtime.executor.aclose()
         if runtime.gateway is not None:
             await runtime.gateway.aclose()
+        lab = getattr(app.state, LAB_ATTR, None)  # built lazily by the first chaos call
+        if lab is not None:
+            await lab.aclose()
         if runtime.engine is not None:
             await runtime.engine.dispose()
 
@@ -271,6 +281,8 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         deploy_router,
         audit_router,
         kb_router,
+        chaos_router,
+        security_router,
         ws_router,
     ):
         app.include_router(router)

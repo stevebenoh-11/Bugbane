@@ -318,8 +318,8 @@ The summary object plus:
       "policy_decision": "auto",
       "policy_reasons": ["T1 action", "confidence 0.84 ≥ 0.7", "no quarantined evidence"],
       "success_criteria": [
-        {"service": "orders", "signal": "p95_ms", "op": "<=", "threshold": 99.6, "label": "p95 ≤ 1.2× baseline"},
-        {"service": "orders", "signal": "health", "op": "==", "threshold": "healthy", "label": "container healthy"}
+        {"signal": "p95_ms", "op": "<=", "value": "1.2x baseline", "window_s": 60},
+        {"signal": "health", "op": "==", "value": "healthy", "window_s": 60}
       ],
       "simulation": {"changes": [{"target": "sentinel-orders-1", "field": "state", "before": "running", "after": "restarted"}], "warnings": []}
     }
@@ -503,14 +503,29 @@ operator-originated signed ticket (never available to the planner/LLM). Response
 
 ### `POST /api/chaos/{scenario}`
 `scenario`: `S1` … `S9` (see BUILD_PLAN Phase 10). Optional body `{"params": {"mb_per_s": 0.5}}`
-overrides scenario defaults. `403 chaos_disabled` when `CHAOS_ENABLED=false` or in production mode.
+overrides scenario defaults (unknown keys or out-of-range values: `422`). `403 chaos_disabled`
+when `CHAOS_ENABLED=false`, in production mode, or when the shop service has chaos off;
+`404 not_found` for an unknown scenario (`details.known`); `409 conflict` when the shop refuses;
+`503 dependency_unavailable` when a shop service or the load generator is unreachable (then
+`details.injected` lists the steps already applied). S3/S8 deploy payments v2 through a signed
+operator ticket; S8 backdates it (`params.minutes_ago`, default 45; D-052, D-054). Every call is
+audited (`chaos.injected` / `chaos.failed`).
 Response `202`:
 ```json
 {"scenario": "S1", "description": "Memory leak in orders", "started_at": "2026-12-05T10:14:00Z",
  "injected": [{"service": "orders", "endpoint": "/chaos/memory-leak", "params": {"mb_per_s": 0.5}}]}
 ```
 ### `POST /api/chaos/reset`
-Clears every active fault on every service. Response `200`: `{"reset_at": "2026-12-05T10:30:00Z"}`.
+Best effort: clears faults on every shop service, sets the load profile to `baseline` and deploys
+payments v1 if another version runs. Response `200` (`503` only if nothing was reachable):
+```json
+{"reset_at": "2026-12-05T10:30:00Z", "complete": false,
+ "steps": [{"target": "orders", "endpoint": "/chaos/reset", "status": "ok", "detail": null},
+           {"target": "inventory", "endpoint": "/chaos/reset", "status": "unreachable",
+            "detail": "connect error"}]}
+```
+`status`: `ok` | `skipped` | `unreachable` | `error`. A service crashed by S4 stays `unreachable`
+until Sentinel restarts it or `make reset` runs (the brain has no Docker access).
 
 ---
 
@@ -543,7 +558,7 @@ Clears every active fault on every service. Response `200`: `{"reset_at": "2026-
 
 ## Security
 
-### `GET /api/security/events?limit=50`
+### `GET /api/security/events?limit=50&offset=0`
 ```json
 {
   "items": [
@@ -563,7 +578,9 @@ Clears every active fault on every service. Response `200`: `{"reset_at": "2026-
 }
 ```
 `kind`: `quarantine` | `policy_denial` | `unknown_action` | `ticket_rejected`. `excerpt` is sanitized
-(control/zero-width characters stripped, ≤ 200 chars) and is never sent to the LLM.
+(control/zero-width characters stripped, ≤ 200 chars) and is never sent to the LLM; it comes from
+the in-memory log store, so it is `null` once the line has aged out. Newest first; `SEC-n` numbers
+events oldest first, so ids are stable. Audit-derived events also carry `audit_seq`.
 
 ---
 

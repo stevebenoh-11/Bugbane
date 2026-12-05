@@ -89,7 +89,9 @@ services:
       - ./config:/app/config:ro
     ports:
       - "127.0.0.1:8000:8000"
-    networks: [sentinelnet]
+    # shopnet: the Chaos Lab (POST /api/chaos/*) calls the shop services' /chaos endpoints and
+    # the load generator directly (token-guarded, CHAOS_ENABLED); the brain never needs Docker.
+    networks: [sentinelnet, shopnet]
     logging: *logging
     depends_on:
       sentinel-db:
@@ -279,6 +281,22 @@ services:
     depends_on:
       shop-db:
         condition: service_healthy
+
+  dashboard:
+    build: ./dashboard
+    image: sentinel-dashboard:dev
+    container_name: sentinel-dashboard
+    # nginx (non-root, :8080) serves the SPA and proxies /api and /ws to the brain.
+    ports:
+      - "127.0.0.1:3000:8080"
+    networks: [sentinelnet]
+    logging: *logging
+    read_only: true
+    tmpfs: [/tmp]  # nginx-unprivileged keeps its pid and temp files in /tmp
+    depends_on:
+      sentinel-brain:
+        condition: service_healthy
+    restart: unless-stopped
 
   loadgen:
     build: ./demo-app/loadgen

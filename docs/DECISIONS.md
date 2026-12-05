@@ -388,3 +388,30 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   `KEY=value` ENV entries from the copied env; compose-provided env is kept, and the new image
   applies its own defaults. Same image: env copied unchanged.
 - **Reason:** a rollback must run the target version's code *and* configuration defaults.
+
+## D-054 Every recreate stamps its deploy time (Phase 7)
+- **Problem:** D-009 clones copy every label, so a rollback after S8 inherited the stale
+  `sentinel.deployed_at` and its version change was backdated as well.
+- **Choice:** deploy and rollback set `sentinel.deployed_at` on the new container (UTC, second
+  precision). An operator deploy may pass a backdated `deployed_at` (catalog-validated pattern;
+  Chaos Lab S8); the brain dates the deployment row and change record the same way. Optional
+  params that are unset never appear in a ticket.
+- **Reason:** the label always describes the running container, so D-052 cannot leak into later
+  deploys.
+
+## D-055 The Chaos Lab is an HTTP proxy, not Docker access (Phase 7)
+- **Choice:** `POST /api/chaos/{S1..S9}` calls the shop services' token-guarded `/chaos/*`
+  endpoints and the load generator over `shopnet` (the brain joins that network); S3/S8 deploy
+  through the normal signed operator ticket. Disabled in production mode or with
+  `CHAOS_ENABLED=false`; every call is audited.
+- **Reason:** the brain stays without a Docker socket (least privilege: only the executor has one);
+  everything that changes containers still goes through policy and the executor.
+
+## D-056 Dashboard serving and end-to-end test (Phase 7)
+- **Choice:** the SPA is built into nginx-unprivileged (read-only, port 8080, `127.0.0.1:3000`)
+  which proxies `/api` and `/ws` to the brain, so the browser talks to one origin and no CORS is
+  needed. The Playwright smoke test runs in the official `mcr.microsoft.com/playwright` image on the
+  host network (the WSL host lacks Chromium's system libraries and has no sudo); credentials come
+  from the environment only.
+- **Reason:** same-origin serving keeps the token out of cross-origin requests; a pinned browser
+  image makes the e2e run reproducible on any machine with Docker.
