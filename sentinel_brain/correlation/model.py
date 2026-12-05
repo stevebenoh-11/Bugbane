@@ -36,6 +36,7 @@ class AnomalyRef:
     score: float
     started_at: datetime
     ended_at: datetime | None = None  # None = still open
+    eta_s: float | None = None  # predicted anomalies: seconds to exhaustion when last computed
 
     @property
     def is_open(self) -> bool:

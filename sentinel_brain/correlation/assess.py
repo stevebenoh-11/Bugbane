@@ -25,6 +25,7 @@ from sentinel_brain.correlation.model import (
     IncidentAssessment,
     RootCandidate,
 )
+from sentinel_brain.detection.base import fmt_duration
 from sentinel_brain.detection.model import SEVERITY_RANK, Severity
 
 W_DOWNSTREAM: Final = 0.45
@@ -178,6 +179,33 @@ def _symptom(signals: Collection[str]) -> str:
     return "anomaly"
 
 
+def _crashed_before(
+    predictive: Sequence[AnomalyRef],
+    crash: ChangeEvent | None,
+    container: Sequence[AnomalyRef],
+) -> bool:
+    """True when the container died before the first predicted-exhaustion anomaly."""
+    predicted_at = min(a.started_at for a in predictive)
+    if crash is not None and crash.ts < predicted_at:
+        return True
+    return any(a.started_at < predicted_at for a in container)
+
+
+def _predicted_title(root: str, predictive: Sequence[AnomalyRef], crash: ChangeEvent | None) -> str:
+    """`orders memory exhaustion predicted in ~3m40s` (the soonest ETA of the open predictions,
+    else the last one computed); an OOM or a non-zero exit after the prediction says so."""
+    name = _resource({a.signal for a in predictive})
+    if crash is not None and crash.kind == "oom":
+        return f"{root} {name} exhausted (OOM-killed after a predicted exhaustion)"
+    if crash is not None and crash.kind == "die" and crash.detail != "exit 0":
+        return f"{root} crashed ({crash.detail}) after a predicted {name} exhaustion"
+    open_etas = [a.eta_s for a in predictive if a.eta_s is not None and a.is_open]
+    etas = open_etas or [a.eta_s for a in predictive if a.eta_s is not None]
+    if not etas:
+        return f"{root} {name} exhaustion predicted"
+    return f"{root} {name} exhaustion predicted in ~{fmt_duration(min(etas))}"
+
+
 def _cap(title: str) -> str:
     return title if len(title) <= MAX_TITLE_CHARS else title[: MAX_TITLE_CHARS - 1] + "…"
 
@@ -197,17 +225,20 @@ def _classify(
     spec = catalog.get(root)
 
     crash = _latest_change(root, changes, CRASH_KINDS, now, window_s)
-    if crash is not None or any(a.detector == "event" and a.signal == "container" for a in mine):
+    container = [a for a in mine if a.detector == "event" and a.signal == "container"]
+    predictive = [a for a in mine if a.detector == "predictive"]
+    # A predicted exhaustion stays the diagnosis when the container stops *after* the prediction:
+    # that stop is the pre-emptive restart (or the OOM the prediction warned about), not a new
+    # crash (D-065). A crash that came first keeps the crash rule.
+    if predictive and not _crashed_before(predictive, crash, container):
+        return "resource_exhaustion", _predicted_title(root, predictive, crash)
+    if crash is not None or container:
         if crash is None:
             return "crash", f"{root} crashed"
         detail = crash.detail if crash.kind == "die" else "out of memory"
         return "crash", f"{root} crashed ({detail})"
 
-    predictive = [a for a in mine if a.detector == "predictive"]
     resource = [a for a in mine if a.signal in RESOURCE_SIGNALS]
-    if predictive:
-        resource_name = _resource({a.signal for a in predictive})
-        return "resource_exhaustion", f"{root} {resource_name} exhaustion predicted"
     if len(resource) * 2 > len(mine):
         return "resource_exhaustion", f"{root} {_resource(signals)} exhaustion"
 

@@ -1,0 +1,63 @@
+/* Phase 9 components: priority tooltip, predicted-exhaustion banner/panel, cost card, Ask Sentinel. */
+
+/* ---------- Priority score + explanation tooltip ---------- */
+.prio { position: relative; display: inline-flex; }
+.prio-score {
+  font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: help;
+  min-width: 34px; padding: 1px 8px; border-radius: 6px; border: 1px solid currentColor; background: transparent;
+}
+.prio-bad { color: var(--bad); }
+.prio-warn { color: var(--warn); }
+.prio-ok { color: var(--ok); }
+.prio-muted { color: var(--muted); }
+.prio-tip {
+  display: none; position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: 300px;
+  padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2);
+  color: var(--text); font-size: 12px; font-weight: 400; text-align: left; white-space: normal;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+}
+.prio-tip-right { left: auto; right: 0; }
+.prio:hover .prio-tip, .prio:focus-within .prio-tip { display: block; }
+.prio-tip ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.prio-tip li { display: grid; grid-template-columns: 1fr 70px 52px; gap: 2px 8px; align-items: center; }
+.prio-pts { text-align: right; font-variant-numeric: tabular-nums; }
+.prio-help { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.prio-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.prio-bar > span { display: block; height: 100%; background: var(--accent); }
+.prio-formula { display: block; color: var(--muted); font-size: 11px; }
+
+/* ---------- Predicted exhaustion ---------- */
+.pred-banner {
+  display: grid; gap: 6px; padding: 10px 14px; border-radius: var(--radius);
+  border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--panel));
+}
+.pred-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.pred-count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.pred-row.pred-fixing { color: var(--ok); }
+.pred-panel { border-radius: 8px; padding: 10px 14px; border: 1px solid var(--border); background: var(--panel); }
+.pred-panel-warn { border-color: var(--warn); }
+.pred-panel-bad { border-color: var(--bad); }
+.pred-panel-ok { border-color: var(--ok); }
+.pred-headline { font-weight: 650; font-size: 15px; }
+.pred-detail { margin-top: 2px; color: var(--muted); font-size: 12px; }
+
+/* ---------- Cost card ---------- */
+.cost-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.cost-grid h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+.cost-big { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.cost-meter { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin: 6px 0 2px; }
+.cost-meter > span { display: block; height: 100%; }
+.cost-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
+.cost-list li { display: flex; justify-content: space-between; gap: 8px; }
+.cost-note { margin-top: 10px; font-size: 11px; color: var(--muted); }
+@media (max-width: 1100px) { .cost-grid { grid-template-columns: 1fr; } }
+
+/* ---------- Ask Sentinel ---------- */
+.ask-form { display: flex; gap: 6px; }
+.ask-form input { flex: 1; min-width: 0; }
+.ask-suggest { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ask-turns { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; max-height: 420px; overflow-y: auto; }
+.ask-q { font-weight: 600; }
+.ask-a { margin-top: 4px; white-space: pre-wrap; font-size: 13px; }
+.ask-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.ask-cite { text-decoration: none; }

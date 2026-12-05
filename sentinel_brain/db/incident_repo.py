@@ -8,11 +8,12 @@ docs/API.md exactly (`AnomalyOut`, `IncidentSummary`, `IncidentDetail`).
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Final, Literal, cast
 
 from pydantic import BaseModel, Field
@@ -119,6 +120,9 @@ class AnomalyOut(BaseModel):
     started_at: str
     ended_at: str | None
     incident_id: str | None
+    # Predicted anomalies (Phase 9, D-065): when the limit is expected to be reached
+    # (time `eta_s` was computed + `eta_s`), so clients can count down. None otherwise.
+    exhausts_at: str | None = None
 
 
 class IncidentSummary(BaseModel):
@@ -192,6 +196,9 @@ class IncidentDetail(IncidentSummary):
     verifications: list[dict[str, Any]] = Field(default_factory=list)
     kb_match: dict[str, Any] | None = None
     feedback: dict[str, Any] = Field(default_factory=_no_feedback)
+    # Phase 9 (D-065): the predicted resource exhaustion behind the incident, if any
+    # (filled by the API from `anomalies` + `actions`, see api/prediction.py).
+    prediction: dict[str, Any] | None = None
 
 
 # --- conversions -------------------------------------------------------------------------------
@@ -225,7 +232,23 @@ def _anomaly_ref(row: Anomaly) -> AnomalyRef:
         score=row.score,
         started_at=row.started_at,
         ended_at=row.ended_at,
+        eta_s=_finite(row.eta_s) if row.kind == "predicted" else None,
     )
+
+
+def _exhausts_at(row: Anomaly) -> str | None:
+    """Predicted anomalies: `details.computed_at` (when `eta_s` was computed; the start for rows
+    written before Phase 9) + `eta_s`, as ISO-8601 UTC. None for any other anomaly."""
+    eta = _finite(row.eta_s) if row.kind == "predicted" else None
+    if eta is None:
+        return None
+    base = row.started_at
+    details = row.explanation.get("details") if isinstance(row.explanation, Mapping) else None
+    raw = details.get("computed_at") if isinstance(details, Mapping) else None
+    if isinstance(raw, str):
+        with contextlib.suppress(ValueError):
+            base = datetime.fromisoformat(raw)
+    return iso_z(base + timedelta(seconds=max(0.0, eta)))
 
 
 def _baseline_out(row: Anomaly) -> BaselineOut | None:
@@ -253,6 +276,7 @@ def _anomaly_out(row: Anomaly, incident_id: int | None) -> AnomalyOut:
         started_at=iso_z(row.started_at),
         ended_at=iso_z(row.ended_at) if row.ended_at is not None else None,
         incident_id=format_id(INCIDENT_PREFIX, incident_id) if incident_id is not None else None,
+        exhausts_at=_exhausts_at(row),
     )
 
 

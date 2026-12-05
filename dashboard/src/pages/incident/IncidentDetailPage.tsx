@@ -10,11 +10,13 @@ import { useLiveEvents, useLiveQuery } from '../../live/live'
 import { Actions } from './Actions'
 import { AgentTrace } from './AgentTrace'
 import { Approvals } from './Approvals'
+import { AskSentinel } from './AskSentinel'
 import { EvidenceList } from './EvidenceList'
 import { Hypotheses } from './Hypotheses'
 import { IncidentHeader } from './IncidentHeader'
 import { DETAIL_EVENTS, actionIdSet, detailEventMatches, mergeVerifications } from './logic'
 import { Plans } from './Plans'
+import { PredictionPanel } from './Prediction'
 import { CostCard, FeedbackCard, KbCallout } from './SidePanels'
 import { Timeline } from './Timeline'
 import type { IncidentDetail, Verification } from './types'
@@ -70,6 +72,7 @@ function IncidentDetailView({ id }: { id: string }) {
       </Link>
       {q.error && <ErrorBanner error={q.error} />}
       <IncidentHeader incident={incident} />
+      {incident.prediction && <PredictionPanel prediction={incident.prediction} />}
       {incident.kb_match && <KbCallout match={incident.kb_match} />}
       <div className="inc-grid">
         <div className="inc-main">
@@ -86,6 +89,7 @@ function IncidentDetailView({ id }: { id: string }) {
             missing={incident.missing_information}
             candidates={incident.root_candidates}
           />
+          <AskSentinel incidentId={incident.id} />
           <Plans plans={incident.plans ?? []} />
           <Actions actions={incident.actions ?? []} canOperate={canOperate} onChanged={q.reload} />
           <VerificationPanel

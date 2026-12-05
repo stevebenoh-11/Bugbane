@@ -60,6 +60,7 @@ DETAIL_EXTRA_KEYS = {
     "verifications",
     "kb_match",
     "feedback",
+    "prediction",  # Phase 9 (D-065)
 }
 ANOMALY_KEYS = {
     "id",
@@ -77,6 +78,7 @@ ANOMALY_KEYS = {
     "started_at",
     "ended_at",
     "incident_id",
+    "exhausts_at",  # Phase 9 (D-065)
 }
 
 
@@ -213,6 +215,7 @@ async def test_open_update_close_anomaly_round_trip(repo: IncidentRepo) -> None:
         "started_at": "2026-12-05T10:15:30Z",
         "ended_at": None,
         "incident_id": None,
+        "exhausts_at": "2026-12-05T10:19:10Z",  # Phase 9: start (no computed_at) + eta
     }
 
     updated = await repo.update_anomaly(

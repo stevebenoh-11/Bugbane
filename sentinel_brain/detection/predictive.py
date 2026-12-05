@@ -113,6 +113,8 @@ def predict_memory(
             "limit_mb": round(limit, 1),
             "fit_window_s": xs[-1] - xs[k],
             "fit_points": fit.n,
+            # When `eta_s` was computed: exhaustion is expected at computed_at + eta_s (Phase 9).
+            "computed_at": ts.isoformat(),
         },
     )
     return Finding(candidate, persistence=1)

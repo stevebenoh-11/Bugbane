@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ApiError, download } from '../../api/client'
+import { PriorityScore } from '../../components/PriorityScore'
 import { RelativeTime, SeverityBadge, StateBadge, fmtDuration } from '../../components/ui'
 import { pct } from './logic'
 import type { IncidentDetail } from './types'
@@ -23,12 +24,6 @@ export function IncidentHeader({ incident }: { incident: IncidentDetail }) {
       setBusy(false)
     }
   }
-
-  const breakdown = incident.priority_breakdown
-    ? Object.entries(incident.priority_breakdown)
-        .map(([k, v]) => `${k}: ${v}`)
-        .join('\n')
-    : undefined
 
   return (
     <header className="inc-header" data-testid="incident-header">
@@ -73,9 +68,11 @@ export function IncidentHeader({ incident }: { incident: IncidentDetail }) {
           <dt>Confidence</dt>
           <dd>{pct(incident.confidence)}</dd>
         </div>
-        <div title={breakdown}>
+        <div>
           <dt>Priority</dt>
-          <dd>{incident.priority_score ?? '—'}</dd>
+          <dd>
+            <PriorityScore score={incident.priority_score} breakdown={incident.priority_breakdown} />
+          </dd>
         </div>
         <div>
           <dt>MTTD</dt>

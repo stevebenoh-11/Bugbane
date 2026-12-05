@@ -58,9 +58,30 @@ export interface Anomaly {
   score: number
   severity: string
   eta_s?: number | null
+  /** predicted only (Phase 9): when the limit is expected to be reached */
+  exhausts_at?: string | null
   explanation?: string
   started_at: string
   ended_at?: string | null
+}
+
+/** Phase 9: the predicted resource exhaustion behind the incident (`prediction` in the detail). */
+export interface Prediction {
+  anomaly_id: string
+  service: string
+  signal: string
+  resource: string
+  status: 'active' | 'averted' | 'exhausted' | 'cleared' | string
+  eta_s: number | null
+  exhausts_at: string
+  remaining_s: number | null
+  limit: number | null
+  predicted_at: string
+  explanation: string
+  preempted_by: string | null
+  preempted_action: string | null
+  preempted_at: string | null
+  margin_s: number | null
 }
 
 export type EvidenceKind = 'metric' | 'log' | 'event' | 'deploy' | 'graph' | 'kb' | 'runbook' | string
@@ -273,6 +294,7 @@ export interface IncidentDetail {
   verifications?: Verification[]
   kb_match?: KbMatch | null
   feedback?: Feedback | null
+  prediction?: Prediction | null
 }
 
 export interface TraceItem {

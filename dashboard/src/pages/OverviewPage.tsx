@@ -9,6 +9,9 @@ import type {
   Service,
   ServicesResponse,
 } from '../api/types'
+import { CostOptimizationCard } from '../components/CostOptimizationCard'
+import { PredictionBanner } from '../components/PredictionBanner'
+import { PriorityScore } from '../components/PriorityScore'
 import { ServiceMap } from '../components/ServiceMap'
 import { Skeleton } from '../components/Skeleton'
 import {
@@ -110,6 +113,7 @@ function RecentIncidents({ incidents }: { incidents: readonly IncidentSummary[] 
             </Link>
             <SeverityBadge severity={i.severity} />
             <StateBadge state={i.state} />
+            <PriorityScore score={i.priority_score} breakdown={i.priority_breakdown} alignRight />
             <span className="muted small" style={{ marginLeft: 'auto' }}>
               <RelativeTime ts={i.opened_at} />
             </span>
@@ -152,6 +156,7 @@ export default function OverviewPage() {
         <span className="muted">Detect · Understand · Heal · Verify · Learn</span>
       </div>
       <ErrorBanner error={services.error ?? incidents.error} />
+      <PredictionBanner incidents={incidentList} />
 
       <div className="kpis">
         <Kpi
@@ -230,6 +235,8 @@ export default function OverviewPage() {
           {incidents.data ? <RecentIncidents incidents={incidentList} /> : <Skeleton rows={8} />}
         </Card>
       </div>
+
+      <CostOptimizationCard />
 
       <Card title="Services" className="flush">
         {serviceList ? <ServicesTable services={serviceList} /> : <Skeleton rows={4} />}

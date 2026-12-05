@@ -18,6 +18,7 @@ from sentinel_brain.agents.state_machine import INCIDENT_STATES
 from sentinel_brain.api.auth import OperatorDep, require_viewer
 from sentinel_brain.api.errors import ApiError
 from sentinel_brain.api.ids import format_id, parse_id
+from sentinel_brain.api.prediction import prediction_out
 from sentinel_brain.api.remediation_common import action_out, approval_out, plan_out
 from sentinel_brain.api.state import AppState, get_state, iso_z, require_repo
 from sentinel_brain.db.incident_repo import (
@@ -152,12 +153,16 @@ async def build_detail(state: AppState, incident_id: int) -> IncidentDetail:
         for row in await state.verifications.list_verifications(incident_id):
             progress = state.verification_progress.get(row.id) if row.outcome is None else None
             verifications.append(verification_out(row, progress))
+    action_items = [action_out(a).model_dump(mode="json") for a in actions]
     return detail.model_copy(
         update={
             "plans": [plan_out(p) for p in plans],
-            "actions": [action_out(a).model_dump(mode="json") for a in actions],
+            "actions": action_items,
             "approvals": [approval_out(a).model_dump(mode="json") for a in approvals],
             "verifications": verifications,
+            "prediction": prediction_out(
+                detail.anomalies, action_items, detail.state, utcnow(), detail.root_service
+            ),
         }
     )
 

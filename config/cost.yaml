@@ -1,0 +1,14 @@
+# Cost optimization (BUILD_PLAN 8.12, Phase 9, D-066). Loaded by sentinel_brain/optimization.py for
+# GET /api/cost (COST_CONFIG overrides the path). Every value here is also the code default.
+#
+# Infrastructure: a service whose every replica stayed idle (CPU < idle_cpu_pct of one core AND
+# memory < idle_mem_pct of its limit) for idle_window_s while it runs more than one replica gets a
+# `scale_in` recommendation with the estimated saving. Recommendation only: nothing is executed.
+vcpu_hour_usd: 0.04048       # $/vCPU-hour (AWS Fargate Linux/x86 list price, us-east-1)
+gb_hour_usd: 0.004445        # $/GB-hour of memory (same source)
+container_vcpus: 0.5         # CPU limit of one ShopLite container (docker-compose `cpus`, D-025)
+default_mem_limit_mb: 256    # used when a container reports no memory limit (D-025)
+idle_window_s: 600           # 10 min
+idle_cpu_pct: 5              # % of one core (D-034)
+idle_mem_pct: 30             # % of the container memory limit
+hours_per_month: 730

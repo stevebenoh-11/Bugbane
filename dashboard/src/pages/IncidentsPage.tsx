@@ -1,6 +1,7 @@
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { ListResponse } from '../api/client'
 import { CLOSED_STATES, INCIDENT_STATES, type IncidentSummary } from '../api/types'
+import { PriorityScore } from '../components/PriorityScore'
 import { Skeleton } from '../components/Skeleton'
 import {
   Bar,
@@ -22,13 +23,6 @@ const FILTERS: { key: string; label: string; states: readonly string[] }[] = [
   { key: 'active', label: 'Active', states: ACTIVE },
   ...INCIDENT_STATES.map((s) => ({ key: s, label: humanize(s), states: [s] })),
 ]
-
-function priorityTitle(i: IncidentSummary): string {
-  const b = i.priority_breakdown
-  if (!b) return 'Priority 0–100 = 35·severity + 25·criticality + 20·blast radius + 20·user-facing'
-  const part = (k: keyof typeof b) => (b[k] ?? 0).toFixed(1)
-  return `severity ${part('severity')} + criticality ${part('criticality')} + blast radius ${part('blast_radius')} + user-facing ${part('user_facing')}`
-}
 
 function incidentsPath(filterKey: string): string {
   const f = FILTERS.find((x) => x.key === filterKey) ?? FILTERS[0]
@@ -99,8 +93,8 @@ export default function IncidentsPage() {
                       void navigate(`/incidents/${i.id}`)
                     }}
                   >
-                    <td className="right num" title={priorityTitle(i)}>
-                      <strong>{i.priority_score === null ? '—' : Math.round(i.priority_score)}</strong>
+                    <td className="right num">
+                      <PriorityScore score={i.priority_score} breakdown={i.priority_breakdown} />
                     </td>
                     <td>
                       <Link to={`/incidents/${i.id}`} className="mono">
