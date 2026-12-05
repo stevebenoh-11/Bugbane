@@ -1,0 +1,8 @@
+# Runtime dependencies of the ShopLite image (all four roles). Compile with `make lock`.
+fastapi
+uvicorn[standard]
+pydantic>=2
+httpx
+prometheus-client
+asyncpg
+redis

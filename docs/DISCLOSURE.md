@@ -26,6 +26,9 @@ added. Exact versions are pinned in `*/requirements.lock`, `requirements-dev.loc
 | Ruff | Lint + format | MIT |
 | mypy | Static typing | MIT |
 | uv | Dependency locking | MIT / Apache-2.0 |
+| prometheus-client | ShopLite `/metrics` exposition (Phase 1) | Apache-2.0 |
+| asyncpg, asyncpg-stubs | ShopLite Postgres access, its type stubs (Phase 1) | Apache-2.0 / BSD-3-Clause |
+| redis-py | ShopLite price cache (Phase 1) | MIT |
 
 ## Frontend (dashboard)
 | Package | Use | Licence |
@@ -39,8 +42,13 @@ added. Exact versions are pinned in `*/requirements.lock`, `requirements-dev.loc
 ## Container images
 | Image | Use | Licence |
 |---|---|---|
-| `python:3.12.16-slim` | Base for brain and executor | PSF + Debian |
-| `postgres:16.16-alpine` | Sentinel database | PostgreSQL Licence |
+| `python:3.12.16-slim` | Base for brain, executor, ShopLite and loadgen | PSF + Debian |
+| `postgres:16.16-alpine` | Sentinel database and ShopLite `shop-db` | PostgreSQL Licence |
+| `redis:7.4.12-alpine` | ShopLite cache (Phase 1) | BSD-3-Clause (Redis 7.4 server: RSALv2/SSPLv1, used unmodified for local demo only) |
+| `prom/prometheus:v3.16.0` | Metrics scraping with Docker discovery (Phase 1) | Apache-2.0 |
+| `tecnativa/docker-socket-proxy` (pinned by digest) | Read-only Docker API for Prometheus and the brain (Phase 1) | Apache-2.0 |
+
+ShopLite (`demo-app/`) is written for this project; it imitates no real product.
 
 ## Platform tools
 | Tool | Use |

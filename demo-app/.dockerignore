@@ -1,0 +1,8 @@
+loadgen/
+db/
+**/tests/
+**/__pycache__/
+**/*.pyc
+service/requirements.in
+Dockerfile
+.dockerignore

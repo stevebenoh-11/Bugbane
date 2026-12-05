@@ -132,3 +132,63 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
 ## D-021 Commit message format (all phases)
 - **Choice:** `phase N: <summary>` (build plan) instead of the kit's `<type>: <description>`.
 - **Reason:** the build plan overrides the kit.
+
+## D-022 ShopLite call graph and circuit breakers (Phase 1)
+- **Problem:** S5 (inventory latency) must cascade into orders and the gateway, and `isolate_service`
+  needs somewhere to open a circuit.
+- **Choice:** gateway → orders, inventory; orders → payments, inventory. Every caller keeps one breaker
+  per downstream, exposed at `/admin/circuit` (guarded by `SHOP_ADMIN_TOKEN`). An open breaker
+  degrades instead of failing: the gateway returns an empty `degraded` product list or an
+  `accepted_offline` checkout.
+- **Reason:** gives a real cascade to diagnose and a real isolation lever for the executor.
+
+## D-023 Faults are invisible in logs and must stay invisible to detection (Phase 1)
+- **Problem:** if the app logged "chaos: memory leak started", detection and RCA would be trivially
+  cheating.
+- **Choice:** chaos endpoints never log that a fault was injected; only the symptoms show (the crash
+  logs a generic "fatal: unrecoverable worker state"). The `shoplite_chaos_*` metrics exist for
+  `make verify-chaos` only, and **Sentinel must never read them** (enforced in Phase 2's metric allowlist).
+- **Reason:** the evaluation has to measure diagnosis, not reading the answer key.
+
+## D-024 ShopLite containers use `restart: "no"` (Phase 1)
+- **Problem:** Docker's restart policy would heal S4 (crash) before Sentinel sees it.
+- **Choice:** ShopLite services do not restart on their own; healing is Sentinel's job. Sentinel's own
+  services keep `unless-stopped`.
+- **Reason:** S4 must be detected and fixed by Sentinel, visibly.
+
+## D-025 Resource limits (Phase 1)
+- **Choice:** each ShopLite service gets `mem_limit: 256m`, `memswap_limit: 256m` (no swap) and
+  `cpus: 0.5`; redis 64m with `maxmemory 48mb`.
+- **Reason:** S1 must OOM at a predictable point (D-004), and S2 / CPU burn must saturate quickly.
+
+## D-026 Prometheus discovery lands in Phase 1 (Phase 1)
+- **Choice:** the docker-socket-proxy (read-only, `POST=0`) and Prometheus's `docker_sd_configs` from
+  D-008 are wired now, not in Phase 2. Only containers labelled `sentinel.managed=true` on `shopnet`
+  are scraped. Networks get explicit names (`sentinelnet`, `shopnet`).
+- **Reason:** Phase 1's acceptance (every fault moves a metric) needs Prometheus; fixed network names make
+  the discovery filter independent of the Compose project name.
+
+## D-027 S3/S8 deploys via Compose until Phase 5 (Phase 1)
+- **Choice:** `chaos.sh S3` sets `PAYMENTS_VERSION=v2` and runs `docker compose up -d --no-deps`.
+  `shoplite:v2` is built with `BUG_MODE=slow_query_and_500s` (slow queries plus ~30% 500s with a
+  `KeyError: 'currency'` log line). Phase 5 records the deploy event the planner uses.
+- **Reason:** a real image change, which rollback can undo, without needing the executor yet.
+
+## D-028 `GET /api/checkout` alias (Phase 1)
+- **Choice:** checkout accepts GET as well as POST (same handler, default basket).
+- **Reason:** `curl http://127.0.0.1:8080/api/checkout` is the Phase 1 acceptance command and an easy
+  demo probe. The loadgen uses POST.
+
+## D-029 CPU burn is GIL-bound (Phase 1)
+- **Choice:** cpu-burn runs busy-loop threads; with the GIL it uses at most ~1 core, and `cpus: 0.5`
+  caps it at 0.5. Verified at 0.40 cores in Prometheus.
+- **Reason:** enough to drive latency and CPU saturation; no multiprocessing complexity needed.
+
+## D-030 Faults are applied as a router dependency (Phase 1)
+- **Problem:** FastAPI 0.165 mounts included routers so that middleware cannot see the matched route
+  before dispatch.
+- **Choice:** latency, error-rate and the v2 bug are injected by a dependency on the role router, so
+  `/health`, `/metrics`, `/chaos` and `/admin` are never affected. Metrics read the route template from
+  `scope["route"]` after dispatch (bounded label cardinality).
+- **Reason:** healthchecks must stay honest (a "latency" fault should not fail the Docker healthcheck),
+  and route labels must be templates, not raw paths.

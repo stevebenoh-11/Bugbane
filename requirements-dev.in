@@ -2,9 +2,12 @@
 # Compile with `make lock` (constrained by the component lockfiles so versions match the containers).
 -r sentinel_brain/requirements.in
 -r sentinel_executor/requirements.in
+-r demo-app/service/requirements.in
+-r demo-app/loadgen/requirements.in
 pytest
 pytest-asyncio
 pytest-cov
 ruff
 mypy
+asyncpg-stubs
 uv

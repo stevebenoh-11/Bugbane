@@ -1,6 +1,8 @@
-# Sentinel local stack. Phase 0: control-plane skeleton only.
-# Phase 1 adds ShopLite (gateway, orders, payments, inventory, shop-db, redis, loadgen) on shopnet
-# and Prometheus on both networks. Phase 2 adds docker-socket-proxy. Phase 7 adds the dashboard.
+# Sentinel local stack.
+#   sentinelnet: Sentinel's own services (brain, executor, db, socket proxy) + Prometheus
+#   shopnet:     the monitored ShopLite app (+ Prometheus, which sits on both)
+# ShopLite images (shoplite:v1, shoplite:v2) are built by scripts/build_images.sh (`make images`).
+# Phase 7 adds the dashboard.
 name: sentinel
 
 x-python-healthcheck: &python-healthcheck
@@ -9,7 +11,36 @@ x-python-healthcheck: &python-healthcheck
   retries: 5
   start_period: 10s
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Every ShopLite role: same image, role from SERVICE_NAME. restart "no" on purpose: a crash stays
+# visible until Sentinel restarts the service (D-024). Limits make OOM and CPU saturation real (D-025).
+x-shoplite: &shoplite
+  pull_policy: never
+  mem_limit: 256m
+  memswap_limit: 256m
+  cpus: 0.5
+  restart: "no"
+  networks: [shopnet]
+  logging: *logging
+  healthcheck:
+    <<: *python-healthcheck
+    test: ["CMD", "python", "-m", "shoplite.healthcheck"]
+
+x-shoplite-env: &shoplite-env
+  LOG_LEVEL: ${LOG_LEVEL}
+  CHAOS_ENABLED: ${CHAOS_ENABLED}
+  CHAOS_TOKEN: ${CHAOS_TOKEN}
+  SHOP_ADMIN_TOKEN: ${SHOP_ADMIN_TOKEN}
+
+x-shop-db-dsn: &shop-db-dsn postgresql://shop:${SHOP_DB_PASSWORD}@shop-db:5432/shop
+
 services:
+  # ------------------------------------------------------------------ Sentinel
   # Sentinel's own containers have fixed names (the resilience demo runs `docker kill sentinel-brain`).
   # ShopLite services must NOT set container_name: scale_out needs several replicas.
   sentinel-db:
@@ -22,6 +53,7 @@ services:
     volumes:
       - sentinel-db-data:/var/lib/postgresql/data
     networks: [sentinelnet]
+    logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -43,6 +75,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       EXECUTOR_URL: http://sentinel-executor:8100
       EXECUTOR_SHARED_SECRET: ${EXECUTOR_SHARED_SECRET}
+      PROMETHEUS_URL: http://prometheus:9090
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
       LLM_PROVIDER: ${LLM_PROVIDER}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       LLM_MODEL_RCA: ${LLM_MODEL_RCA}
@@ -56,6 +90,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     networks: [sentinelnet]
+    logging: *logging
     depends_on:
       sentinel-db:
         condition: service_healthy
@@ -75,14 +110,183 @@ services:
     expose:
       - "8100"
     networks: [sentinelnet]
+    logging: *logging
     healthcheck:
       <<: *python-healthcheck
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3)"]
     restart: unless-stopped
 
+  # Read-only view of the Docker API for Prometheus discovery and (Phase 2) the brain's collectors.
+  # POST is disabled: nothing behind this proxy can change a container (G6).
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy@sha256:be1ac64f33bd82043beb504822a17ba6b71668ea1ad7cf51a9a01d27bb7ab047
+    container_name: sentinel-socket-proxy
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      EVENTS: 1
+      INFO: 1
+      VERSION: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    expose:
+      - "2375"
+    networks: [sentinelnet]
+    logging: *logging
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: sentinel-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=6h
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [sentinelnet, shopnet]
+    logging: *logging
+    depends_on:
+      - docker-socket-proxy
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ ShopLite (monitored)
+  shop-db:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: ${SHOP_DB_PASSWORD}
+      POSTGRES_DB: shop
+    volumes:
+      - shop-db-data:/var/lib/postgresql/data
+      - ./demo-app/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    labels:
+      sentinel.service: shop-db
+    networks: [shopnet]
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shop"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4.12-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb"]
+    mem_limit: 64m
+    labels:
+      sentinel.service: redis
+    networks: [shopnet]
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  gateway:
+    <<: *shoplite
+    image: shoplite:${GATEWAY_VERSION:-v1}
+    environment:
+      <<: *shoplite-env
+      SERVICE_NAME: gateway
+    labels:
+      sentinel.service: gateway
+      sentinel.version: ${GATEWAY_VERSION:-v1}
+      sentinel.managed: "true"
+    expose: ["8080"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      orders:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+
+  orders:
+    <<: *shoplite
+    image: shoplite:${ORDERS_VERSION:-v1}
+    environment:
+      <<: *shoplite-env
+      SERVICE_NAME: orders
+      DB_DSN: *shop-db-dsn
+      REDIS_URL: redis://redis:6379/0
+    labels:
+      sentinel.service: orders
+      sentinel.version: ${ORDERS_VERSION:-v1}
+      sentinel.managed: "true"
+    expose: ["8001"]
+    depends_on:
+      shop-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+
+  payments:
+    <<: *shoplite
+    image: shoplite:${PAYMENTS_VERSION:-v1}
+    environment:
+      <<: *shoplite-env
+      SERVICE_NAME: payments
+      DB_DSN: *shop-db-dsn
+    labels:
+      sentinel.service: payments
+      sentinel.version: ${PAYMENTS_VERSION:-v1}
+      sentinel.managed: "true"
+    expose: ["8002"]
+    depends_on:
+      shop-db:
+        condition: service_healthy
+
+  inventory:
+    <<: *shoplite
+    image: shoplite:${INVENTORY_VERSION:-v1}
+    environment:
+      <<: *shoplite-env
+      SERVICE_NAME: inventory
+      DB_DSN: *shop-db-dsn
+    labels:
+      sentinel.service: inventory
+      sentinel.version: ${INVENTORY_VERSION:-v1}
+      sentinel.managed: "true"
+    expose: ["8003"]
+    depends_on:
+      shop-db:
+        condition: service_healthy
+
+  loadgen:
+    build: ./demo-app/loadgen
+    image: shoplite-loadgen:dev
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      LOAD_PROFILE: ${LOAD_PROFILE:-baseline}
+    expose: ["8090"]
+    networks: [shopnet]
+    logging: *logging
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      <<: *python-healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+    restart: unless-stopped
+
 networks:
   sentinelnet:
+    name: sentinelnet
   shopnet:
+    name: shopnet
 
 volumes:
   sentinel-db-data:
+  shop-db-data:
+  prometheus-data:

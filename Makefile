@@ -9,17 +9,14 @@ BIN := $(VENV)/bin
 DASH := dashboard
 PYPINS := --python-version 3.12
 
-.PHONY: help install lock check-node up down reset logs ps test test-py test-ui lint lint-py lint-ui fmt \
-	    demo chaos eval deploy
+.PHONY: help install lock check-node images up down reset logs ps test test-py test-ui lint lint-py \
+	    lint-ui fmt chaos verify-chaos demo eval deploy
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | \
 	    awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-9s\033[0m %s\n", $$1, $$2}'
 
 # ---------- setup ----------
-.env:
-	@./scripts/init_env.sh
-
 $(BIN)/.installed: requirements-dev.lock
 	@test -d $(VENV) || python3.12 -m venv $(VENV)
 	$(BIN)/pip install -q --upgrade pip uv
@@ -39,21 +36,29 @@ $(DASH)/node_modules/.installed: $(DASH)/package-lock.json | check-node
 
 install: $(BIN)/.installed $(DASH)/node_modules/.installed ## Install Python + dashboard dev dependencies
 
+COMPONENT_LOCKS := sentinel_brain/requirements.lock sentinel_executor/requirements.lock \
+                   demo-app/service/requirements.lock demo-app/loadgen/requirements.lock
+
 lock: $(BIN)/.installed ## Re-pin Python dependencies from the *.in files
-	$(BIN)/uv pip compile -q $(PYPINS) sentinel_brain/requirements.in -o sentinel_brain/requirements.lock
-	$(BIN)/uv pip compile -q $(PYPINS) sentinel_executor/requirements.in -o sentinel_executor/requirements.lock
+	for lock in $(COMPONENT_LOCKS); do \
+	    $(BIN)/uv pip compile -q $(PYPINS) "$${lock%.lock}.in" -o "$$lock"; \
+	done
 	$(BIN)/uv pip compile -q $(PYPINS) requirements-dev.in \
-	    -c sentinel_brain/requirements.lock -c sentinel_executor/requirements.lock -o requirements-dev.lock
+	    $(foreach l,$(COMPONENT_LOCKS),-c $(l)) -o requirements-dev.lock
 
 # ---------- stack ----------
-up: .env ## Build and start the stack, wait until healthy
+images: ## Build shoplite:v1 and shoplite:v2
+	./scripts/build_images.sh
+
+up: images ## Build and start the stack, wait until healthy
+	@./scripts/init_env.sh
 	$(COMPOSE) up -d --build --wait
-	@$(COMPOSE) ps
+	@$(COMPOSE) ps --format 'table {{.Name}}\t{{.Image}}\t{{.Status}}'
 
 down: ## Stop the stack (keeps data)
 	$(COMPOSE) down --remove-orphans
 
-reset: .env ## Wipe all state and start clean
+reset: ## Wipe all state (every volume) and start clean on v1
 	./scripts/reset.sh
 
 logs: ## Follow logs (S=<service> for one service)
@@ -85,10 +90,15 @@ fmt: $(BIN)/.installed ## Auto-format and auto-fix Python
 	$(BIN)/ruff format .
 	$(BIN)/ruff check --fix .
 
-# ---------- later phases ----------
-chaos: ## Inject a scenario: make chaos S=S1 (Phase 1)
-	@echo "make chaos arrives in Phase 1."; exit 1
+# ---------- chaos ----------
+chaos: ## Inject a scenario: make chaos S=S1 … S9 | reset
+	@test -n "$(S)" || { echo "usage: make chaos S=S1 (S1…S9 or reset)"; exit 2; }
+	./scripts/chaos.sh $(S)
 
+verify-chaos: $(BIN)/.installed ## Phase 1 acceptance: each fault moves its metric in Prometheus
+	$(BIN)/python scripts/verify_chaos.py
+
+# ---------- later phases ----------
 eval: ## Run the evaluation harness (Phase 10)
 	@echo "make eval arrives in Phase 10."; exit 1
 
