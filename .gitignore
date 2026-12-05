@@ -20,8 +20,10 @@ dashboard/coverage/
 playwright-report/
 test-results/
 
-# eval artifacts (reports are committed under docs/)
+# eval artifacts (reports are committed under docs/; only the latest summary is kept)
 eval/runs/
+eval/results/*.json
+!eval/results/latest.json
 
 # local tool state
 .claude/settings.local.json

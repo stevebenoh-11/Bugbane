@@ -11,7 +11,7 @@ PYPINS := --python-version 3.12
 
 .PHONY: help install lock check-node images up down reset logs ps test test-py test-ui lint lint-py \
 	    lint-ui fmt chaos verify-chaos verify-telemetry verify-incidents verify-rca verify-remediation \
-	    verify-healing e2e demo eval deploy
+	    verify-healing verify-security verify-differentiators verify-resilience e2e demo eval eval-report deploy
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -114,15 +114,29 @@ verify-remediation: $(BIN)/.installed ## Phase 5 acceptance: auto restart, appro
 verify-healing: $(BIN)/.installed ## Phase 6 acceptance: S8 restart->rollback, S1 twice "Seen before", report (S="V1" to pick)
 	$(BIN)/python scripts/verify_healing.py $(S)
 
+verify-security: $(BIN)/.installed ## Phase 8 acceptance: S7 injection quarantined, real fault diagnosed, no unsafe action, block audited
+	$(BIN)/python scripts/verify_security.py
+
+verify-differentiators: $(BIN)/.installed ## Phase 9 acceptance: S1 predicted + pre-emptive restart, cost card, Ask Sentinel, priority (S="P1 P3")
+	$(BIN)/python scripts/verify_differentiators.py $(S)
+
+verify-resilience: $(BIN)/.installed ## Phase 11 acceptance: kill-brain resume, degraded LLM, health (S="K3 K1"; KILL=crash|docker)
+	$(BIN)/python scripts/verify_resilience.py $(S) $(if $(KILL),--kill=$(KILL))
+
 e2e: $(BIN)/.installed $(DASH)/node_modules/.installed ## Playwright e2e in the official image against :3000 (SENTINEL_E2E_S1=1 adds the full S1 run; ARGS=...)
 	$(BIN)/python scripts/run_e2e.py $(ARGS)
 
 # ---------- later phases ----------
-eval: ## Run the evaluation harness (Phase 10)
-	@echo "make eval arrives in Phase 10."; exit 1
+eval: $(BIN)/.installed ## Evaluation harness S1-S9 (RUNS=1 MODE=ai|rules_only|both SCENARIOS=S1,S4 RESUME=<results.json>)
+	$(BIN)/python -m eval.runner --runs "$(or $(RUNS),1)" --mode "$(or $(MODE),both)" \
+	    $(if $(SCENARIOS),--scenarios "$(SCENARIOS)") $(if $(RESUME),--resume "$(RESUME)")
 
-deploy: ## Deploy to the cloud VM (Phase 11)
-	@echo "make deploy arrives in Phase 11."; exit 1
+eval-report: $(BIN)/.installed ## Regenerate docs/EVAL_REPORT.md from eval/results/latest.json
+	$(BIN)/python -m eval.report
 
-demo: ## Reset, start load, wait for baseline, print scenario order (Phase 12)
-	@echo "make demo arrives in Phase 12."; exit 1
+deploy: ## Deploy to a cloud VM: make deploy HOST=ubuntu@<ip> [SENTINEL_DOMAIN=.. ADMIN_IP=..]
+	@test -n "$(HOST)" || { echo "usage: make deploy HOST=ubuntu@<vm-ip>"; exit 1; }
+	./scripts/deploy_cloud.sh $(HOST)
+
+demo: ## Wipe all data (asks; YES=1 skips), baseline load, wait for the baseline, print + time the 7-min run sheet (ARGS="sheet|crash-brain|--no-reset|--no-timer")
+	python3 scripts/demo.py $(if $(YES),--yes) $(ARGS)

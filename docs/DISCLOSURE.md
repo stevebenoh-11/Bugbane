@@ -1,72 +1,127 @@
 # Third-party components and AI tools
 
-Hackathon rule: every third-party component, model API and AI development tool is listed here as it is
-added. Exact versions are pinned in `*/requirements.lock`, `requirements-dev.lock` and
-`dashboard/package-lock.json`.
+Hackathon rule (problem statement §7): every third-party component, model API, external service
+and AI development tool used by or for Project Sentinel is listed here. Exact versions are pinned
+in the lock files: [sentinel_brain/requirements.lock](../sentinel_brain/requirements.lock),
+[sentinel_executor/requirements.lock](../sentinel_executor/requirements.lock),
+[demo-app/service/requirements.lock](../demo-app/service/requirements.lock),
+[demo-app/loadgen/requirements.lock](../demo-app/loadgen/requirements.lock),
+[requirements-dev.lock](../requirements-dev.lock) and
+[dashboard/package-lock.json](../dashboard/package-lock.json). Versions below are copied from
+them; licences from the installed package metadata.
 
-## AI development tools
-| Tool | Use | Licence / terms |
+Everything else (the brain, executor, agents, detectors, policy engine, dashboard, eval harness,
+and the ShopLite demo shop in `demo-app/`) was written for this project. ShopLite imitates no real
+product.
+
+## 1. AI development tools (used to build the project)
+
+| Tool | How it was used | Terms |
 |---|---|---|
-| Claude Code (Anthropic), model Claude Opus 5.5 | Pair-programming: scaffolding, code, tests, docs. From Phase 2, parallel Claude Code sub-agents build separate modules against contracts written first; every result is integrated, linted, tested and verified live by the main session | Anthropic commercial terms |
-| ECC Claude Code kit (github.com/affaan-m/ECC, commit `4adeee6`, curated subset) | Skills, agents, commands and coding rules in `.claude/` and `docs/rules/` | MIT (`ECC-LICENSE`) |
+| **Claude Code** (Anthropic), model Claude Opus 5.5 | Pair-programmer for the whole build: scaffolding, code, tests, docs, verification scripts. From Phase 2, parallel Claude Code sub-agents built separate modules against contracts written first; the main session integrated, linted, tested and verified every result on the live stack (see the "How" lines in [PROGRESS.md](PROGRESS.md)). Every phase was gated by the acceptance checks in [BUILD_PLAN.md](BUILD_PLAN.md). | Anthropic commercial terms |
+| **ECC Claude Code kit** (github.com/affaan-m/ECC, commit `4adeee6`, curated subset) | Markdown-only instructions for Claude Code: 27 skills in `.claude/skills/` (e.g. `agent-harness-construction`, `agent-security-hardening`, `cost-aware-llm-pipeline`, `tdd-workflow`, `verification-loop`, `security-review`), 13 sub-agent definitions in `.claude/agents/` (reviewers for Python, FastAPI, TypeScript, React, security, databases; `tdd-guide`, `silent-failure-hunter`, …), 10 slash commands in `.claude/commands/`, and coding rules in `docs/rules/`. No scripts, hooks, MCP servers or auto-update are included. Details: [KIT_README.md](KIT_README.md). | MIT ([ECC-LICENSE](../ECC-LICENSE)) |
 
-## Model APIs (runtime)
-| API | Use | Added in |
+Instructions given to Claude Code live in [CLAUDE.md](../CLAUDE.md) and [BUILD_PLAN.md](BUILD_PLAN.md).
+
+## 2. Model APIs and external services (runtime)
+
+| Service | Used for | When |
 |---|---|---|
-| Anthropic Claude API (`claude-sonnet-5-5`, `claude-haiku-5-5` by default) | RCA, planning, log summaries, reports | Phase 4 (configured from Phase 0) |
-| Ollama (optional, local models) | Alternative LLM provider (`LLM_PROVIDER=ollama`) | Phase 4 |
+| **Anthropic Claude API** (`claude-sonnet-5-5` RCA tier, `claude-haiku-5-5` fast tier by default; models set in `.env`) | Investigator tool loop, Diagnoser RCA, Ask Sentinel ([AI_IMPLEMENTATION.md](AI_IMPLEMENTATION.md)) | Only when `ANTHROPIC_API_KEY` is set and `LLM_PROVIDER=anthropic`; sanitized incident evidence is sent |
+| **Ollama** (optional, local models) | Alternative LLM provider, data stays on the machine | `LLM_PROVIDER=ollama` |
+| **Let's Encrypt** (ACME, via Caddy) | TLS certificate for the cloud URL | Cloud deployment only |
+| **sslip.io** (wildcard DNS: `<ip>.sslip.io` resolves to `<ip>`) | Public name for the cloud VM when no domain is configured | Cloud deployment only |
+| **get.docker.com** install script | Installs Docker Engine + Compose on the VM if missing ([scripts/deploy_cloud.sh](../scripts/deploy_cloud.sh)) | Cloud deployment only |
+| **api.ipify.org** | Finds the VM's public IPv4 for the default `<ip>.sslip.io` name (deploy script, on the VM) | Cloud deployment only, when `SENTINEL_DOMAIN` is not set |
+| Docker Hub, Microsoft Container Registry, PyPI, npm registry, Ubuntu apt mirrors | Downloading the images and packages below | Build / deploy time |
 
-Safeguards around the model (Phase 4): telemetry is sanitized and wrapped as untrusted data, the model
-only has read-only tools (≤ 8 calls, 90 s), every claim is checked by a deterministic Grounding
-Verifier, a circuit breaker and a daily budget switch to a deterministic fallback, and the RCA itself
-never executes anything.
+Safeguards around the model are described in [AI_IMPLEMENTATION.md](AI_IMPLEMENTATION.md) section
+12 and [SECURITY.md](SECURITY.md): the model has only read-only tools, never chooses or runs an
+action, every claim is grounded against evidence, telemetry is sanitized and wrapped as untrusted
+data, and a circuit breaker and a daily budget switch to a deterministic fallback.
 
-## Python (backend)
-| Package | Use | Licence |
+## 3. Python packages
+
+Direct dependencies (from the `requirements*.in` files):
+
+| Package | Version | Used by | Purpose | Licence |
+|---|---|---|---|---|
+| FastAPI | 0.165.1 | brain, executor, ShopLite, loadgen | HTTP APIs | MIT |
+| Uvicorn (`[standard]`) | 0.55.0 | all four | ASGI server | BSD-3-Clause |
+| Pydantic | 2.14.4 | all four | Typed models, validation, LLM output schemas | MIT |
+| HTTPX | 0.29.0 | all four | Async HTTP client (Prometheus, Docker proxy, executor, Chaos Lab, ShopLite service-to-service calls), test client | BSD-3-Clause |
+| SQLAlchemy (`[asyncio]`) | 2.1.10 | brain | ORM, async engine | MIT |
+| Alembic | 1.20.1 | brain | Database migrations | MIT |
+| asyncpg | 0.32.0 | brain, ShopLite | PostgreSQL driver | Apache-2.0 |
+| PyYAML | 6.0.4 | brain | `config/*.yaml` | MIT |
+| Drain3 | 0.9.11 | brain | Log template mining (D-035) | MIT |
+| anthropic (Anthropic Python SDK) | 2.17.0 | brain | Claude API client | Apache-2.0 |
+| PyJWT | 2.15.1 | brain | HS256 login tokens | MIT |
+| prometheus-client | 0.26.0 | ShopLite | `/metrics` exposition | Apache-2.0 AND BSD-2-Clause |
+| redis (redis-py) | 8.2.0 | ShopLite | Price cache | MIT |
+
+Notable transitive dependencies: Starlette 1.10.0 (BSD-3-Clause, under FastAPI); uvloop 0.23.0,
+httptools 0.9.0, watchfiles 1.3.0, websockets 17.4, python-dotenv 1.2.4 (via `uvicorn[standard]`;
+websockets also serves `/ws`); httpx2 2.18.0, jiter 0.19.0, docstring-parser 0.18.0 (via
+anthropic); cachetools 4.2.1 and jsonpickle 1.5.1 (old versions pinned by Drain3); greenlet 3.5.6,
+Mako 1.4.3 (SQLAlchemy, Alembic); truststore 0.10.5; opentelemetry-api 1.46.1 (via FastAPI). The
+complete list is in the lock files.
+
+Development only ([requirements-dev.in](../requirements-dev.in)):
+
+| Package | Version | Purpose | Licence |
+|---|---|---|---|
+| pytest | 9.2.0 | Tests | MIT |
+| pytest-asyncio | 1.5.0 | Async tests | Apache-2.0 |
+| pytest-cov (+ coverage 7.18.0) | 7.1.0 | Coverage | MIT (coverage: Apache-2.0) |
+| Ruff | 0.17.6 | Lint + format | MIT |
+| mypy | 2.4.1 | Static typing (strict) | MIT |
+| asyncpg-stubs | 0.32.0 | Type stubs | BSD-3-Clause |
+| types-PyYAML | 6.0.12.20261122 | Type stubs | Apache-2.0 |
+| aiosqlite | 0.22.1 | SQLite driver for database tests | MIT |
+| uv | 0.13.13 | Lock-file compilation (`make lock`) | MIT OR Apache-2.0 |
+
+## 4. Dashboard (npm)
+
+Direct dependencies from [dashboard/package.json](../dashboard/package.json), resolved versions from
+`package-lock.json` (214 packages in total including transitive ones):
+
+| Package | Version | Purpose | Licence |
+|---|---|---|---|
+| react, react-dom | 19.3.1 | UI | MIT |
+| react-router | 8.5.3 | Routing | MIT |
+| @xyflow/react (React Flow) | 13.0.3 | Service health map | MIT |
+| recharts | 3.11.3 | Verification and evaluation charts | MIT |
+| vite | 8.4.1 | Dev server and build | MIT |
+| @vitejs/plugin-react | 6.3.1 | React support for Vite | MIT |
+| typescript | 7.0.2 | Types (strict) | Apache-2.0 |
+| oxlint | 1.96.0 | Lint (D-015) | MIT |
+| vitest | 5.1.2 | Unit tests | MIT |
+| jsdom | 31.0.1 | DOM for unit tests | MIT |
+| @testing-library/react, /dom, /user-event | 16.3.3, 10.4.2, 14.6.14 | Component tests | MIT |
+| @playwright/test | 1.65.2 | End-to-end tests | Apache-2.0 |
+| @types/node, @types/react, @types/react-dom | 26.6.11, 19.3.3, 19.3.0 | Type definitions | MIT |
+
+## 5. Container images
+
+| Image | Used for | Licence |
 |---|---|---|
-| FastAPI | Brain and executor HTTP APIs | MIT |
-| Uvicorn | ASGI server | BSD-3-Clause |
-| Pydantic v2 | Typed models and validation | MIT |
-| HTTPX | HTTP client, async test client | BSD-3-Clause |
-| pytest, pytest-asyncio, pytest-cov | Tests | MIT / Apache-2.0 / MIT |
-| Ruff | Lint + format | MIT |
-| mypy | Static typing | MIT |
-| uv | Dependency locking | MIT / Apache-2.0 |
-| prometheus-client | ShopLite `/metrics` exposition (Phase 1) | Apache-2.0 |
-| asyncpg, asyncpg-stubs | ShopLite Postgres access, its type stubs (Phase 1) | Apache-2.0 / BSD-3-Clause |
-| redis-py | ShopLite price cache (Phase 1) | MIT |
-| SQLAlchemy 2 | Sentinel ORM, async engine (Phase 2) | MIT |
-| Alembic | Database migrations (Phase 2) | MIT |
-| PyYAML (+ types-PyYAML) | `config/*.yaml` loading (Phase 2) | MIT / Apache-2.0 |
-| Drain3 (+ its pins cachetools, jsonpickle) | Log template mining (Phase 2) | MIT / MIT / BSD-3-Clause |
-| aiosqlite | SQLite driver for DB tests (Phase 2, dev only) | MIT |
-| websockets | WebSocket server (via uvicorn[standard]) and the Phase 2 acceptance client | BSD-3-Clause |
-| anthropic (Anthropic Python SDK, + httpx2) | Claude API client for the Investigator and Diagnoser (Phase 4) | MIT |
-| PyJWT | HS256 login tokens for the brain API (Phase 5) | MIT |
+| `python:3.12.16-slim` | Base of brain, executor, ShopLite, loadgen | PSF + Debian packages |
+| `postgres:16.16-alpine` | `sentinel-db` and ShopLite `shop-db` | PostgreSQL Licence |
+| `redis:7.4.12-alpine` | ShopLite cache | BSD-3-Clause (Redis 7.4 server: RSALv2/SSPLv1, used unmodified for a local demo) |
+| `prom/prometheus:v3.16.0` | Metrics scraping with Docker discovery | Apache-2.0 |
+| `tecnativa/docker-socket-proxy` (pinned by digest `sha256:be1ac64f…`) | Read-only Docker API for Prometheus and the brain | Apache-2.0 |
+| `node:24-alpine` | Dashboard build stage only | MIT (Node.js) |
+| `nginxinc/nginx-unprivileged:stable-alpine` | Serves the dashboard, proxies `/api` and `/ws` | BSD-2-Clause (nginx) |
+| `caddy:2.10-alpine` (Caddy 2) | Cloud edge: automatic HTTPS, reverse proxy ([deploy/Caddyfile](../deploy/Caddyfile)) | Apache-2.0 |
+| `mcr.microsoft.com/playwright:v1.65.2-noble` | Runs the Playwright e2e tests (`make e2e`; tag follows the installed `@playwright/test`) | Apache-2.0 |
 
-## Frontend (dashboard)
-| Package | Use | Licence |
-|---|---|---|
-| React, React DOM | UI | MIT |
-| Vite, @vitejs/plugin-react | Dev server and build | MIT |
-| TypeScript | Types | Apache-2.0 |
-| oxlint | Lint | MIT |
-| Vitest | Tests | MIT |
+## 6. Platform tools
 
-## Container images
-| Image | Use | Licence |
-|---|---|---|
-| `python:3.12.16-slim` | Base for brain, executor, ShopLite and loadgen | PSF + Debian |
-| `postgres:16.16-alpine` | Sentinel database and ShopLite `shop-db` | PostgreSQL Licence |
-| `redis:7.4.12-alpine` | ShopLite cache (Phase 1) | BSD-3-Clause (Redis 7.4 server: RSALv2/SSPLv1, used unmodified for local demo only) |
-| `prom/prometheus:v3.16.0` | Metrics scraping with Docker discovery (Phase 1) | Apache-2.0 |
-| `tecnativa/docker-socket-proxy` (pinned by digest) | Read-only Docker API for Prometheus and the brain (Phase 1) | Apache-2.0 |
-
-ShopLite (`demo-app/`) is written for this project; it imitates no real product.
-
-## Platform tools
 | Tool | Use |
 |---|---|
-| Docker Desktop + Docker Compose | Local runtime |
-| WSL2, Ubuntu 24.04 | Development OS |
+| Docker Engine / Docker Desktop + Docker Compose v2 | Runtime, local and cloud |
+| WSL2, Ubuntu 24.04 | Development OS (D-001) |
 | nvm, Node.js 24 | Dashboard toolchain |
+| GNU Make, bash, OpenSSL (`openssl rand` for secrets), rsync, OpenSSH, ufw | Build, setup and cloud deploy scripts |
+| Mermaid | Diagrams in the docs (rendered by the Git host) |

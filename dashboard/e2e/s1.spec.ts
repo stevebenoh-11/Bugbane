@@ -48,20 +48,18 @@ test('S1 from the Chaos Lab to Resolved, followed in the UI', async ({ page }) =
 
   // The incident shows up in the list (live updates, no reload needed).
   await page.goto('/incidents')
-  const incident = page
-    .locator('a[href*="/incidents/INC-"]')
-    .filter({ hasText: /INC-\d+/ })
-    .first()
   await expect
     .poll(async () => newestIncidentNumber(page), { timeout: 6 * MINUTE, intervals: [5000] })
     .toBeGreaterThan(before)
   await shot('2-incidents')
-  await incident.click()
+  // The list is sorted by priority, so open the new incident by its id, not by position.
+  const id = `INC-${String(await newestIncidentNumber(page)).padStart(4, '0')}`
+  await page.locator(`a[href$="/incidents/${id}"]`).first().click()
 
   // The incident page follows it through to Resolved by itself.
-  await expect(page).toHaveURL(/\/incidents\/INC-\d+/)
+  await expect(page).toHaveURL(new RegExp(`/incidents/${id}$`))
   const header = page.getByTestId('incident-header')
-  await expect(header).toContainText(/orders/i, { timeout: 2 * MINUTE })
+  await expect(header).toContainText(/Root service\s*orders/i, { timeout: 2 * MINUTE })
   await expect(page.getByTestId('incident-timeline')).toBeVisible()
   await expect(header).toContainText(/Verifying|Resolved/i, { timeout: 8 * MINUTE })
   await shot('3-verifying')

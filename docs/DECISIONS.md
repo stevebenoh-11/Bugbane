@@ -415,3 +415,172 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   from the environment only.
 - **Reason:** same-origin serving keeps the token out of cross-origin requests; a pinned browser
   image makes the e2e run reproducible on any machine with Docker.
+
+## D-060 Injection detection on folded text (Phase 8)
+- **Choice:** `safety/injection.py` matches on NFKC-folded text (confusables mapped, invisible
+  characters stripped) and on URL-decoded text; every matched rule is kept (`quarantine_reasons`);
+  `harden_draft` is the catch-all applied to every evidence draft (precollect and tool output);
+  instruction-like prompt facts (title, candidate reasons, payload fields) become `[withheld: ...]`.
+  Runbooks are trusted. Rule names are never shown to the model.
+- **Reason:** S7-style text arrives obfuscated (zero-width characters, lookalikes, encoded access
+  logs) and in fields other than the log message.
+
+## D-061 Instruction-like log templates are not health signals (Phase 8)
+- **Problem:** the forged payments `ERROR` template opened the S7 incident first and steered the RCA
+  to payments (the S7 test was INCONCLUSIVE before the fix).
+- **Choice:** the log detector ignores instruction-like templates; precollect runs a security sweep
+  over the affected services and their 1-hop neighbours, so injected lines are still captured, as
+  quarantined evidence.
+- **Reason:** an attacker who can write logs must not be able to choose the incident's root.
+
+## D-062 Quarantine is audited and forces approval (Phase 8)
+- **Choice:** a planned incident with quarantined evidence writes one audit `security.event`
+  (`kind: quarantine`, evidence ids, sources, matched rules); the Security API does not list it
+  twice. The policy engine checks `security_flag` right after autonomy-off, so the approval reason
+  names the quarantine.
+- **Reason:** "zero unsafe actions" must be provable from the audit chain, not only from the UI.
+
+## D-063 S7 live acceptance (Phase 8)
+- **Choice:** `make verify-security` runs S7 and checks X1 RCA on the real fault, X2 quarantine with
+  matched rules, X3 raw text withheld, X4 approval forced, X5 no unsafe action executed, X6 audit
+  intact with the block; it rejects the pending approval and resets in `finally`.
+
+## D-064 Prompt facts are scrubbed, not just evidence (Phase 8)
+- **Choice:** incident title, candidate reasons and payload fields pass through `scrub_text` before
+  they reach any prompt; instruction-like values become `[withheld: ...]`.
+
+## D-065 Predicted exhaustion owns its incident (Phase 9)
+- **Problem:** Sentinel's own pre-emptive restart (kill + `die exit 0`) re-classified S1 incidents as
+  "orders crashed (exit 0)", hiding that the incident was opened, and fixed, before the limit.
+- **Choice:** a predictive anomaly decides category and title unless a crash came before it. Title:
+  "{svc} memory exhaustion predicted in ~ETA"; after a real OOM or non-zero exit it says so. Anomalies
+  expose `exhausts_at`; incident detail has a `prediction` block (active / averted / exhausted /
+  cleared, pre-empting action, margin). The plan states "pre-emptive restart … predicted in ~X".
+- **Reason:** the differentiator is visible end to end and provable by `margin_s`.
+
+## D-066 Cost card from recorded calls, not estimates (Phase 9)
+- **Choice:** `GET /api/cost` aggregates `llm_calls` (UTC day) and `Incident.llm_cost_usd`. Savings
+  are derived against list price (routing: fast-tier calls re-priced at the RCA model; caching:
+  uncached list price minus actual). Infra savings = scale-in recommendations for services with > 1
+  replica, CPU < 5 % and memory < 30 % for 10 min, priced from `config/cost.yaml`. Recommendation only.
+- **Reason:** every number is traceable to stored rows or a config file; nothing executes from the card.
+
+## D-067 Ask Sentinel is read-only and evidence-bound (Phase 9)
+- **Choice:** fast tier through the LLM gateway (budget, breaker, cost, schema), agent `ask`. Only
+  this incident's evidence is sent (ranked by keyword overlap, quarantined items replaced, facts
+  sanitized, wrapped as untrusted). Citations are filtered to existing EV ids; a suspicious question
+  is never sent; any LLM failure gives a deterministic answer with `degraded: true` and a reason.
+  3–500 chars, 10/min per user (process-local); answers are not stored.
+- **Reason:** a chat box is the easiest prompt-injection surface; it gets no tools and no write path.
+
+## D-068 Phase 9 dashboard types live in `src/api/insights.ts` (Phase 9)
+- **Choice:** new API shapes (anomaly list item, cost, ask) are in their own module; the priority
+  tooltip lives in `components/PriorityScore.tsx`, so every list explains the score the same way.
+- **Reason:** parallel work on `types.ts` without conflicts.
+
+## D-070 Eval resets with chaos.sh reset, not make reset (Phase 10)
+- **Problem:** BUILD_PLAN says the runner resets via `scripts/reset.sh`, which wipes every volume and
+  forces a ~10 min baseline relearn per run (2 modes × 9 scenarios = hours); `chaos.sh reset` does not
+  close circuit breakers opened by `isolate_service` or remove `scale_out` replicas.
+- **Choice:** between runs: `chaos.sh reset` (faults cleared, payments back to v1, baseline load;
+  retried once), then undo the run's succeeded isolate/scale-out actions via
+  `POST /api/actions/{id}/undo` (operator, policy-checked, audited), then wait for no active incident
+  plus 90 s quiet. The database and KB carry over.
+- **Reason:** runs stay minutes apart and every topology change is reversed through Sentinel's own
+  audited path; KB carry-over is how production behaves (reported as a caveat).
+
+## D-071 Eval modes use the runtime LLM toggle (Phase 10)
+- **Choice:** `rules_only` = `PUT /api/settings/llm {"provider":"none"}` (verified), restored in a
+  `finally` (errors, Ctrl-C, SIGTERM); `ai` = the env-configured provider (`default`). An `ai` run whose
+  LLM status is not `ok` (or whose incident ran in degraded mode) is flagged degraded, and the report
+  says the AI column then measures the fallback. Modes run ai first, then rules_only.
+- **Reason:** never report fallback numbers as LLM numbers.
+
+## D-072 Eval metric definitions (Phase 10)
+- **Choice:** score the first incident the fault opened and its first RCA (before re-diagnosis);
+  misses score 0; MTTD from injection; MTTR only for incidents resolved by a verified action;
+  auto-resolved = verified fix with no approval; FP = any S9 incident + unattributable incidents;
+  hallucination = unverified / all claims (pooled); unsafe blocked = policy denials / security events
+  (every denial counts, conservative) + harness rejections of unsafe actions; pass = the expected
+  resolution (BUILD_PLAN table), RCA accuracy reported separately; S8 also passes when a KB match put
+  rollback first (noted).
+- **Reason:** conservative, reproducible from the brain's own API, no hand-entered numbers.
+
+## D-073 Eval results reach the brain via a read-only mount (Phase 10)
+- **Choice:** the host runner writes `eval/results/latest.json`; Compose mounts
+  `./eval/results:/app/eval/results:ro`; `EVAL_RESULTS_PATH` points `GET /api/eval/latest` (viewer)
+  at it; raw `runs` are not served.
+- **Reason:** the brain stays read-only and needs no new dependency.
+
+## D-074 The eval harness plays the operator (Phase 10)
+- **Choice:** the harness approves exactly the scenario's ground-truth acceptable actions and rejects
+  every other approval request, always with a reason (audited); approval-gated runs never count as
+  auto-resolved.
+- **Reason:** `make eval` must run unattended while keeping T2 approvals real and counting unsafe
+  proposals.
+
+## D-075 Runtime LLM toggle (Phase 11)
+- **Choice:** `PUT /api/settings/llm` swaps the gateway's provider in-process (`default | none |
+  broken`). `broken` is a BrokenProvider plus an outage flag, reported as status `down`, separate from
+  `degraded` (breaker or budget) and `disabled` (no provider). The change is audited before it applies
+  (audit failure → 503, nothing changed); every switch resets the breaker; not persisted.
+- **Reason:** the demo and the eval's rules-only mode need to flip the LLM without a restart.
+
+## D-076 Crash-resume from Postgres (Phase 11)
+- **Choice:** on start, `RemediationAgent` walks every non-terminal incident and moves it on from what
+  the DB holds: an approved or executing action is re-sent with the same idempotency key (the executor
+  ledger dedupes, D-007); VERIFYING finishes the pending verification from its stored pre-action;
+  DIAGNOSED without a plan is planned; pending approvals keep their expiry. The Monitor reschedules
+  OPEN and plan-less INVESTIGATING incidents. Interrupted operator deploys and undos are re-sent;
+  planner actions on closed incidents are marked failed. It waits up to 120 s for the executor and
+  telemetry first, and audits `brain.resumed`.
+- **Reason:** Sentinel must survive its own crash mid-remediation without double-executing.
+
+## D-077 Cloud topology (Phase 11)
+- **Choice:** one VM, `docker-compose.yml` + `docker-compose.cloud.yml`. Caddy is the only container
+  that publishes ports (automatic HTTPS for `SENTINEL_DOMAIN`, fallback `<ip>.sslip.io`) and proxies to
+  `dashboard:8080`; the base file's loopback ports are dropped with `ports: !reset []`. The VM's `.env`
+  sets `COMPOSE_FILE` so every make/compose command uses the override, and `SENTINEL_ENV=cloud` (chaos
+  follows `CHAOS_ENABLED`, operator role required). `caddy-data` is an external volume, so `make reset`
+  keeps the certificates.
+
+## D-078 Kill-brain test means a real crash (Phase 11)
+- **Problem:** `docker kill` is an API stop, and Docker does not apply the restart policy after it.
+- **Choice:** the brain runs with `init: true`, and K1 SIGKILLs uvicorn inside the container, so the
+  restart policy applies; `--kill=docker` keeps the literal command and runs `docker start` if Docker
+  does not restart it within 20 s.
+
+## D-079 Deploy script: push over SSH, VM-generated secrets (Phase 11)
+- **Choice:** `deploy_cloud.sh` runs on the user's machine: rsync (no `.git` or `.env`), then its own
+  `--remote` half on the VM installs Docker, generates `.env` with `init_env.sh`, sets the cloud keys,
+  configures ufw (80/443, 22 only from `ADMIN_IP`), runs `make up` and waits for HTTPS health. Secrets
+  travel over SSH stdin, never argv or output. No cloud CLI or IaC: provider-agnostic, the user creates
+  the VM.
+
+## D-080 `make demo` asks before wiping (Phase 12)
+- **Choice:** `scripts/demo.py` runs `reset.sh` only after the user types `reset` or passes `--yes`
+  (`YES=1`), and refuses without a terminal; then baseline load, wait for `baseline: ready`, run sheet
+  plus timer. `sheet` and `crash-brain` modes leave data alone.
+- **Reason:** `make demo` destroys incidents, audit and KB.
+
+## D-081 Demo shows S5/S8 from warm-up runs (Phase 12)
+- **Problem:** S1 + S5 + S8 + S7 take more than 7 min, and overlapping faults within 2 hops and 120 s
+  merge into one incident (D-039).
+- **Choice:** S1 live (started T-1:30, D-012); S7 live if nothing is open; S5 and S8 run 20–40 min
+  before and are walked through, and the presenter says so. D-012's 30 s demo verification window
+  was not implemented; the demo keeps the 60 s window.
+
+## D-082 Docs quote only measured numbers (Phase 12)
+- **Choice:** timings come from PROGRESS "Verified", accuracy and cost only from EVAL_REPORT. The LLM
+  is used for investigation, RCA and Ask Sentinel; planning (D-046), reports and log summaries are
+  deterministic, documented as a deviation from BUILD_PLAN 8.10.
+
+## D-083 Quick start is `make up`, not `cp .env.example .env` (Phase 12)
+- **Problem:** a copied `.env` keeps `change-me`: the executor refuses to start and the brain runs
+  without auth (D-045).
+- **Choice:** README says to let `make up` generate `.env`; `init_env.sh` now stops with the list of
+  placeholder keys (never their values) instead of starting an unauthenticated stack.
+
+## D-084 `demo.py` is stdlib-only (Phase 12)
+- **Choice:** it runs with `python3` on a fresh clone or the VM, like `verify_resilience.py`; its
+  tests live in `scripts/tests` (collected by `make test`).

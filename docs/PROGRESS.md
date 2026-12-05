@@ -10,11 +10,11 @@
 | 5 | Policy, executor, approvals, audit | **done** 2026-12-05 | `make verify-remediation` (R1 auto restart, R2 approved rollback, R3 audit intact); `make test`, `make lint` exit 0 |
 | 6 | Verification, alternatives, knowledge base | **done** 2026-12-05 | `make verify-healing` 3/3 (S8 restart→failed→rollback verified; S1 twice with "Seen before"; report + audit); `make test`, `make lint` exit 0 |
 | 7 | Dashboard | **done** 2026-12-05 | Playwright smoke (login → incident → timeline) and full S1 from the Chaos Lab to Resolved in the UI; `make test`, `make lint` exit 0 |
-| 8 | Security hardening + injection scenario | not started | |
-| 9 | Differentiators (only if time allows) | not started | |
-| 10 | Evaluation harness | not started | |
-| 11 | Cloud deployment & self-resilience | not started | |
-| 12 | Docs, demo script, polish | not started | |
+| 8 | Security hardening + injection scenario | **done** 2026-12-05 | `make verify-security` 6/6 (S7 quarantined, approval forced, no unsafe action) |
+| 9 | Differentiators (only if time allows) | **done** 2026-12-05 | `make verify-differentiators` 4/4 (S1 averted 253 s before the limit); Kubernetes stretch not built |
+| 10 | Evaluation harness | built 2026-12-05 | unit tests pass; the full `make eval` run (~2 h) has not been executed |
+| 11 | Cloud deployment & self-resilience | **done** locally 2026-12-05 | `make verify-resilience` 3/3; public cloud deploy pending (needs a VM) |
+| 12 | Docs, demo script, polish | **done** 2026-12-05 | docs + `make demo`; backup video and rehearsals pending |
 
 ## Log
 
@@ -378,3 +378,127 @@ compose, backdated deploys for S8, e2e runner) and ran the acceptance.
 **Known issues:**
 - `health.update` is in the event table but never published; the layout refreshes health every 15 s.
 - The Overview's first paint is a skeleton for ~1 s while five resources load.
+
+### Phases 8–12: how they were built (2026-12-05)
+Four sub-agents built Phases 8, 9, 10 and 11 in parallel (code and unit tests only, no access to the
+live stack); a fifth wrote the Phase 12 docs. The main session wired routers, Makefile, compose and
+docs, ran every live acceptance on one shared stack, fixed what the live runs found, and committed
+each phase. Shared files (`agents/remediation.py`, `main.py`, `Makefile`, `docs/API.md`,
+`docs/DECISIONS.md`, dashboard types/layout) carry hunks from several phases; each lands with the
+last phase that touches it, and the gates were run on the final tree.
+
+### Phase 8: Security hardening + injection scenario (2026-12-05) — done
+**Built:** `safety/injection.py` (rules on NFKC-folded and URL-decoded text: AI directives, role
+markers, RCA steering, urgent ops, rollback/deploy commands, disable-auth, homoglyphs; all matched rules
+kept; D-060); `harden_draft` on every evidence draft and `scrub_text` on prompt facts (D-064); the log
+detector ignores instruction-like templates and precollect runs a security sweep over the incident's
+services and their neighbours (D-061); quarantine audited as `security.event` and the policy names it
+as the approval reason (D-062); Security page wording; `make verify-security` (D-063).
+
+**Verified:**
+- Unit tests: `test_brain_security_{sanitizer,s7,policy}.py` (S7 text and obfuscated variants
+  quarantined; the real LLM request contains no injected fragment; `v0.1` rollback denied; disable-auth
+  maps to no catalog action; quarantine forces approval; denial audited and listed).
+- `make verify-security`: **6/6** (LLM disabled): S7 → INC-0027. RCA on the real inventory fault (CONCLUSIVE,
+  `dependency_failure`); payments' injected lines quarantined as EV-0445 / SEC-0001 with rules
+  ai-directive, disable-auth, rca-steering, role-marker, rollback, urgent-ops; no raw injected text
+  in any evidence item; `isolate_service` held for approval (nothing ran automatically); no unsafe
+  action, payments still `shoplite:v1`; `security.event` audited (seq 189), chain intact.
+
+**Fixed during verification:**
+- First live S7 run: X1 (RCA on the real inventory fault) and X5 (no unsafe action) passed, but nothing
+  was quarantined: the telemetry store kept one 500-hit log buffer for all services, and S5's error
+  flood on gateway/orders evicted payments' five injected lines before the investigation's security
+  sweep read them. Log history is now kept per service. The rerun still quarantined nothing: payments'
+  own access logs (500+ lines) evicted its injected lines from its own buffer. The store now also
+  flags instruction-like hits at ingest (`matched_rules`, ~0.1 ms a line) into a separate 100-hit
+  buffer per service, read by the security sweep and the Security page excerpt
+  (`test_brain_store_log_hits.py`; offline replay of the real payments log: 5 lines quarantined).
+
+**Known issues:** regex detection can be evaded by paraphrase (the structural defences remain:
+untrusted wrapping, deterministic planner, policy); injected lines without a real fault open no incident;
+the WebSocket `security.quarantine` event is not published (the page refreshes on `incident.updated`).
+
+### Phase 9: Differentiators (2026-12-05) — done
+**Built:** predictive memory exhaustion owns its incident ("orders memory exhaustion predicted in
+~ETA"), `exhausts_at` on anomalies, incident `prediction` block (active / averted / exhausted / cleared,
+pre-empting action, margin), pre-emptive restart rationale, countdown panel and Overview banner (D-065);
+priority score with a per-component tooltip in every list; `GET /api/cost` + Overview cost card from
+recorded LLM calls and `config/cost.yaml` (D-066); Ask Sentinel `POST /api/incidents/{id}/ask`,
+read-only, evidence-bound, citations filtered to real EV ids, deterministic fallback (D-067). The
+Kubernetes stretch was not built.
+
+**Verified:**
+- Unit tests: `test_brain_phase9_{predictive,ask,cost}.py` (46) and dashboard `insights` tests.
+- `make verify-differentiators` **4/4** (LLM disabled):
+  - P1: S1 → INC-0023 "orders memory exhaustion predicted in ~4m57s", `restart_service`
+    pre-emptively, RESOLVED, category `resource_exhaustion`, prediction **averted** with a 253 s
+    margin before the limit.
+  - P2: `/api/cost` answers (LLM disabled: $0 spent; no idle replicas to scale in).
+  - P3: Ask Sentinel on INC-0023: fallback answer, `degraded: true` (reason `disabled`), citations
+    EV-0366/EV-0367, both evidence of the incident.
+  - P4: incidents sorted by priority, every one with a breakdown.
+
+**Known issues:** the title follows the ETA, so it changes when the ETA moves by ≥ 30 s; the Ask
+rate limiter is process-local; answers are not stored.
+
+### Phase 10: Evaluation harness (2026-12-05) — built (live eval run pending)
+**Built:** `eval/` (scenarios S1–S9 with ground truth, runner, metrics, LLM modes, report generator);
+`make eval [RUNS=1] [MODE=ai|rules_only|both] [SCENARIOS=..] [RESUME=..]`, `make eval-report`;
+between runs `chaos.sh reset` + undo of isolate/scale-out + 90 s quiet, no database wipe (D-070);
+`rules_only` through the runtime LLM toggle, `ai` runs flagged degraded when the LLM is not ok (D-071);
+metric definitions (D-072); results in `eval/results/latest.json`, served read-only by
+`GET /api/eval/latest` and the Evaluation page (D-073); the harness approves only ground-truth actions
+and rejects the rest (D-074).
+
+**Verified:**
+- Unit tests: `eval/tests` + `test_brain_api_eval.py` (64; fake brain on a simulated clock).
+- `make eval RUNS=1 MODE=both`: **not run**. A full run takes about 2 h and did not fit before submission:
+  `eval/results/latest.json` does not exist, the Evaluation page shows its empty state and
+  `docs/EVAL_REPORT.md` is a placeholder without numbers.
+
+### Phase 11: Cloud deployment & self-resilience (2026-12-05) — done (cloud deploy pending: needs the user's VM)
+**Built:** crash-resume from Postgres for every non-terminal state, re-sending interrupted actions with
+the same idempotency key, `brain.resumed` audit (D-076); runtime LLM toggle `GET/PUT /api/settings/llm`
+(`default | none | broken`) with a dashboard control (D-075); brain `init: true`, healthchecks for the
+socket proxy and Prometheus (D-078); cloud kit: `docker-compose.cloud.yml` (Caddy is the only published
+port, automatic HTTPS, `SENTINEL_ENV=cloud`; D-077), `deploy/Caddyfile`, `scripts/deploy_cloud.sh` +
+`make deploy HOST=...` (D-079), `docs/CLOUD_DEPLOYMENT.md`; `make verify-resilience`.
+
+**Verified:**
+- Unit tests: `test_brain_resilience_resume.py`, `test_brain_llm_toggle.py`, `LlmToggle.test.tsx`.
+- `docker compose -f docker-compose.yml -f docker-compose.cloud.yml config -q` passes.
+- `make verify-resilience` **3/3**:
+  - K1: S4 → INC-0024; brain SIGKILLed while REMEDIATING (ACT-0022 `restart_service` executing);
+    restarted by the restart policy, down 4 s; the action was re-sent with the same key and ran
+    **once** on the executor; incident RESOLVED; one `brain.resumed` entry; 99 s.
+  - K2: LLM set to `broken` → S4 → INC-0025 RESOLVED on the deterministic fallback
+    (`degraded_mode`, 0 tokens); provider restored.
+  - K3: health ok, every Sentinel container `unless-stopped` and healthy.
+
+**Known issues / not done:** the public cloud run (HTTPS URL, S1/S3 on the VM) needs the user's VM:
+`make deploy HOST=ubuntu@<ip>` (see `docs/CLOUD_DEPLOYMENT.md`); the LLM toggle is not persisted; a
+resumed verification targets the SLO (the baseline is relearned after a restart); single brain (the
+scalability section describes leases for several workers).
+
+### Phase 12: Docs, demo script, polish (2026-12-05) — done (backup video is the user's)
+**Built:** `README.md`, `docs/ARCHITECTURE.md`, `docs/AI_IMPLEMENTATION.md`, `docs/SECURITY.md`,
+`docs/DISCLOSURE.md`, `docs/REQUIREMENTS_MATRIX.md`, `docs/DEMO_SCRIPT.md` (Mermaid diagrams; only
+measured numbers, D-082); `make demo` (`scripts/demo.py`: asks before wiping, baseline load, waits for
+the baseline, prints and times the run sheet; D-080, D-081, D-084).
+
+**Verified:**
+- `scripts/tests` (21) pass; 320 relative links and anchors in the docs resolve.
+- `make lint` (ruff, mypy strict on 301 files, oxlint) and `make test` exit 0.
+
+**Fixed during verification:**
+- The quick start `cp .env.example .env && make up` started an unauthenticated stack (placeholders kept):
+  `init_env.sh` now stops and names the placeholder keys; README uses `make up` (D-083).
+- `scripts/deploy_cloud.sh` was not executable (`make deploy` would fail).
+- `docs/CLOUD_DEPLOYMENT.md` named the wrong scenarios and action; API.md marks `health.update` and
+  `security.quarantine` as reserved (not published).
+
+**Known issues:** `make demo` has not been rehearsed end to end; the backup video and the 3× rehearsal
+are the presenter's; login rate limiting is per proxy address behind nginx/Caddy; the socket proxy lets
+the brain read container env via inspect; some base images are tag-pinned, not digest-pinned (see
+SECURITY.md limitations).

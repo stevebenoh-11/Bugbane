@@ -29,3 +29,15 @@ while IFS= read -r line; do
   render "$line" >> .env
   echo "Added missing ${key} to .env"
 done < .env.example
+
+# A copied .env.example keeps "change-me" placeholders: the executor refuses them and the brain
+# would run without auth (D-083). Existing values are never rewritten (a new POSTGRES_PASSWORD would
+# lock the brain out of an initialised database), so stop and say which keys to fix. Values are
+# never printed.
+placeholders=$(grep -E '^[A-Z0-9_]+=change-me' .env | cut -d= -f1 | tr '\n' ' ' || true)
+if [ -n "$placeholders" ]; then
+  echo "ERROR: .env still has placeholder values for: ${placeholders}" >&2
+  echo "  Fresh install (no data yet): delete .env and run 'make up' again to generate secrets." >&2
+  echo "  Otherwise set each key to a random value, e.g. \$(openssl rand -hex 24)." >&2
+  exit 1
+fi
