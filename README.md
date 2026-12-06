@@ -53,6 +53,8 @@ that the policy engine allowed. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 
 ## Quick start
 
+Step-by-step instructions, with troubleshooting: [HOW_TO_RUN.md](HOW_TO_RUN.md).
+
 Needs Linux or WSL2 with Docker (Engine or Desktop) and the Compose v2 plugin, `make`, `bash`,
 `openssl` and `python3`. The repo was built and tested in WSL2 Ubuntu 24.04 with Docker Desktop.
 
@@ -71,7 +73,7 @@ What `make up` does ([Makefile](Makefile), [scripts/init_env.sh](scripts/init_en
    `JWT_SECRET`, `ADMIN_PASSWORD`, `EXECUTOR_SHARED_SECRET`, `CHAOS_TOKEN`, `SHOP_ADMIN_TOKEN`
    (file mode 600, git-ignored). An existing `.env` is never overwritten; keys that
    `.env.example` gained later are appended;
-3. runs `docker compose up -d --build --wait` (13 containers) and prints their status.
+3. runs `docker compose up -d --build --wait` (14 containers) and prints their status.
 
 Do **not** `cp .env.example .env` by hand: `init_env.sh` replaces placeholders only when it creates
 the file, so a copied file keeps `change-me`, which the executor rejects as its secret (it refuses
