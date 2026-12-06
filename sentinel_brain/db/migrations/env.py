@@ -1,4 +1,4 @@
-"""Alembic environment for the Sentinel brain (async engines: asyncpg / aiosqlite).
+"""Alembic environment for the Bugbane brain (async engines: asyncpg / aiosqlite).
 
 Two ways in:
 * `sentinel_brain.db.migrate` opens the connection itself and hands it over in

@@ -7,7 +7,7 @@
   K2 degraded    PUT /api/settings/llm {"provider": "broken"} -> health llm=down, degraded_mode ->
                  S4 still RESOLVED on the deterministic fallback (degraded_mode, 0 tokens) ->
                  PUT {"provider": "default"} restores the configured provider
-  K3 health      GET /api/health reports every component; every Sentinel container has a restart
+  K3 health      GET /api/health reports every component; every Bugbane container has a restart
                  policy and a healthcheck and is healthy
 
 Kill modes (K1, `--kill=auto|crash|docker`):

@@ -70,7 +70,7 @@ class ChangeTracker:
             self._versions[service] = version
 
     def record_deploy(self, ts: datetime, service: str, version: str) -> ChangeEvent:
-        """A deploy/rollback performed by Sentinel (Phase 5). Remembers `version` so the container
+        """A deploy/rollback performed by Bugbane (Phase 5). Remembers `version` so the container
         start it causes is reported as a plain `start`, not a second version change."""
         previous = self._versions.get(service)
         self._versions[service] = version

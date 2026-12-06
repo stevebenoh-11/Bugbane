@@ -1,4 +1,4 @@
-"""POST /api/incidents/{id}/ask (viewer, Phase 9, D-067): "Ask Sentinel", a read-only question
+"""POST /api/incidents/{id}/ask (viewer, Phase 9, D-067): "Ask Bugbane", a read-only question
 about one incident, answered from its evidence only (see agents/ask.py). Never acts, never stores
 the answer; the LLM call (if any) is recorded in `llm_calls` and counted on the incident's cost.
 """

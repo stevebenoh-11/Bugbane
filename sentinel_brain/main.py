@@ -267,7 +267,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         store=TelemetryStore(retention_s=settings.retention_s, step_s=settings.sample_interval_s),
         bus=EventBus(),
     )
-    app = FastAPI(title="Sentinel Brain", version=__version__, lifespan=_lifespan)
+    app = FastAPI(title="Bugbane Brain", version=__version__, lifespan=_lifespan)
     app.state.sentinel = state
     app.state.runtime = Runtime()
     install_error_handlers(app)

@@ -1,6 +1,6 @@
-# PROJECT SENTINEL — Master Build Plan
+# PROJECT BUGBANE — Master Build Plan
 
-> **TRIVORA 2026 · Project Sentinel** — AI-powered Autonomous Operations System
+> **TRIVORA 2026 · Project Bugbane** — AI-powered Autonomous Operations System
 > This file is the single source of truth. Read it **fully** before writing any code, then follow the phases **in order**. Do not skip acceptance checks.
 
 ---
@@ -26,7 +26,7 @@
 2. **The LLM never executes anything directly.** It can only choose `action_id`s from the Action Catalog with schema-validated params. The Policy Engine decides; the Executor acts. No free-form shell, ever.
 3. **Every AI claim must cite evidence.** RCA hypotheses reference evidence IDs. The Grounding Verifier rejects or penalizes claims that don't match stored evidence.
 4. **Telemetry is untrusted input.** Logs, alert text and event messages are sanitized and wrapped as data before reaching the LLM.
-5. **Everything degrades gracefully.** If the LLM is down/slow/over budget, Sentinel falls back to deterministic RCA + knowledge base and shows a "DEGRADED MODE" banner. Nothing crashes.
+5. **Everything degrades gracefully.** If the LLM is down/slow/over budget, Bugbane falls back to deterministic RCA + knowledge base and shows a "DEGRADED MODE" banner. Nothing crashes.
 6. **Everything is recorded.** Every detection, hypothesis, decision, approval, action and verification goes into the hash-chained audit log.
 7. **No secrets in code.** Use `.env` (git-ignored) + `.env.example`. Pin all dependency versions in lockfiles.
 8. **Typed everything.** Python: Pydantic v2 models + type hints, `ruff` + `mypy` clean. Frontend: TypeScript strict.
@@ -40,7 +40,7 @@
 
 Every requirement in the problem statement maps to a concrete feature and a demo moment. Keep this table updated in `docs/REQUIREMENTS_MATRIX.md`.
 
-| PDF § | Requirement | Sentinel feature | Proven in demo by |
+| PDF § | Requirement | Bugbane feature | Proven in demo by |
 |---|---|---|---|
 | 3.1 | Monitor health, logs, metrics, events; availability, latency, resources; status display; unusual changes | Collectors (Prometheus + Docker stats/logs/events), Service Health Map | Live dashboard + dependency graph |
 | 3.2 | AI/statistical anomaly detection; traffic, spikes, latency, failures; meaningful alerts; normal vs critical | EWMA z-score + IsolationForest + SLO burn rate + persistence filter; Drain3 log anomaly | S9 noise scenario → no incident; S1–S6 → incidents |
@@ -51,17 +51,17 @@ Every requirement in the problem statement maps to a concrete feature and a demo
 | 4 | Predictive, log analysis, multi-agent, dependency map, self-healing, prioritization, cost, knowledge base | All implemented (Phase 9 + Phase 6) | S1 predictive OOM, KB reuse on 2nd run |
 | 4.1 | Self-healing challenge: detect → investigate → cause → recommend → execute → verify → record | Full closed loop | S1 (exact PDF example scenario) |
 | 5.1 | Meaningful GenAI, explain models, **evaluation of AI outputs**, responsible handling, no unsafe destructive actions | LLM in RCA/planning/reports; Eval Harness; injection defense; tiers | `make eval` report + S7 attack blocked |
-| 5.2 | Cloud deploy, architecture, reliability/scalability, cost, handling failures | Cloud VM deploy, Sentinel self-healing (kill brain mid-incident → resumes) | Live cloud URL + resilience demo |
+| 5.2 | Cloud deploy, architecture, reliability/scalability, cost, handling failures | Cloud VM deploy, Bugbane self-healing (kill brain mid-incident → resumes) | Live cloud URL + resilience demo |
 | 6 | Prototype, cloud, architecture doc, AI doc, reproducible demo, source + setup | `docs/` set + `make demo` | Submission |
 | 7 | Disclose components, safeguards | `docs/DISCLOSURE.md`, policy tiers | Submission |
 
 ---
 
-## 3. WHY WE WIN — GAPS IN EXISTING PRODUCTS AND HOW SENTINEL FILLS THEM
+## 3. WHY WE WIN — GAPS IN EXISTING PRODUCTS AND HOW BUGBANE FILLS THEM
 
-Research of existing tools (K8sGPT, HolmesGPT, Kubernaut, Aurora, OpenSRE, Datadog Bits AI, Komodor Klaudia, Resolve.ai, Rootly) found these weaknesses. **Each one becomes a Sentinel feature and a talking point in the pitch.**
+Research of existing tools (K8sGPT, HolmesGPT, Kubernaut, Aurora, OpenSRE, Datadog Bits AI, Komodor Klaudia, Resolve.ai, Rootly) found these weaknesses. **Each one becomes a Bugbane feature and a talking point in the pitch.**
 
-| # | Flaw in existing tools | Sentinel's answer | Where built |
+| # | Flaw in existing tools | Bugbane's answer | Where built |
 |---|---|---|---|
 | G1 | **Diagnose-only** (K8sGPT is read-only; most AI SREs stop at RCA) | Full closed loop: detect → investigate → act → verify → learn | Phases 3–6 |
 | G2 | **Confident hallucinated details** (invented image tags, impossible fixes, wrong component blamed) | Grounding Verifier: every claim checked against evidence store + live inventory; ungrounded claims stripped; "verified ✓" badges | Phase 4 |
@@ -77,7 +77,7 @@ Research of existing tools (K8sGPT, HolmesGPT, Kubernaut, Aurora, OpenSRE, Datad
 | G12 | **No learning loop** | Knowledge base of incident fingerprints + action success rates; reused on similar incidents | Phase 6 |
 | G13 | **No published accuracy** ("prove it") | Built-in Eval Harness with ground-truth scenarios: RCA accuracy, MTTD, MTTR, false positives, hallucination rate, unsafe-action blocks; rules-only vs AI comparison | Phase 10 |
 | G14 | **No forensic trail for agent actions** | Tamper-evident hash-chained audit log, exportable | Phase 5 |
-| G15 | **Monitoring tool itself is a single point of failure** | Sentinel self-resilience: persisted state, idempotent action ledger, resumes mid-incident after crash | Phase 11 |
+| G15 | **Monitoring tool itself is a single point of failure** | Bugbane self-resilience: persisted state, idempotent action ledger, resumes mid-incident after crash | Phase 11 |
 
 ---
 
@@ -135,9 +135,9 @@ sentinel/
 | Demo microservices | Python 3.12 + FastAPI + `prometheus_client` | Fast to build, native metrics, chaos endpoints easy |
 | Metrics | **Prometheus** (scrapes app `/metrics`) + Docker stats API (CPU/mem per container) | Industry standard; no vendor lock-in (G9) |
 | Logs | Docker logs API, JSON structured logs, **Drain3** template mining | Pattern discovery without heavy infra |
-| Events | Docker events API (start/stop/die/oom/health_status) + Sentinel deploy records | Covers "events" requirement |
+| Events | Docker events API (start/stop/die/oom/health_status) + Bugbane deploy records | Covers "events" requirement |
 | Control plane | Python 3.12, FastAPI, asyncio, SQLAlchemy 2 + Alembic, Pydantic v2 | Typed, async, testable |
-| Sentinel DB | **PostgreSQL** (separate container from the demo DB) | Sentinel must survive the monitored DB failing |
+| Bugbane DB | **PostgreSQL** (separate container from the demo DB) | Bugbane must survive the monitored DB failing |
 | Anomaly detection | numpy/pandas, scikit-learn IsolationForest, EWMA, linear trend forecasting | Explainable statistics + ML; cheap |
 | LLM | Provider interface. Default: **Anthropic Claude** (larger model for RCA/planning, small fast model for log summaries). Also: OpenAI-compatible, Gemini, **Ollama** (local/offline) | Pluggable (G9); local option for data residency |
 | Agent orchestration | Plain Python state machine + typed agent classes (no heavy framework) | Fewer moving parts, full control over budgets (G4) |
@@ -226,7 +226,7 @@ In-process `asyncio` pub/sub with persistence of important events to DB. WebSock
 - Every service exposes: `/health`, `/metrics` (request count, latency histogram, errors, in-flight, `http_client_requests_total{target}` for dependency discovery, db pool in use), structured JSON logs (`ts, level, service, version, trace_id, msg, route, status, latency_ms, target`).
 - **Chaos endpoints** (`/chaos/*`, require header `X-Chaos-Token`; disabled unless `CHAOS_ENABLED=true`):
   - `memory-leak?mb_per_s=` · `cpu-burn?cores=&seconds=` · `latency?ms=&pct=` · `error-rate?pct=` · `crash` (exit 1) · `db-pool-exhaust` · `log-inject?text=` (for the security scenario) · `reset`
-- **Versions:** build `shoplite:v1` (healthy) and `shoplite:v2` (`BUG_MODE=slow_query_and_500s` → ~30% 500s + slow DB query). Deploy via Sentinel's `/api/deploy` so deployments are recorded as events.
+- **Versions:** build `shoplite:v1` (healthy) and `shoplite:v2` (`BUG_MODE=slow_query_and_500s` → ~30% 500s + slow DB query). Deploy via Bugbane's `/api/deploy` so deployments are recorded as events.
 - Gateway has an **admin circuit-breaker API** (`/admin/circuit/{service}` open|close) → used by `isolate_service`; when open, gateway returns degraded fallback responses instead of failing.
 - Gateway resolves all A records for a service name and round-robins (so scale-out replicas with the same network alias receive traffic).
 - Memory limits set per container (e.g., 256 MB) so OOM is real.
@@ -335,7 +335,7 @@ Policy rules:
 - `LLMProvider` interface: `complete_json(system, messages, schema, model, max_tokens, timeout) -> (obj, usage)`; implementations: Anthropic, OpenAI-compatible, Gemini, Ollama, **MockProvider** (replays fixtures from `tests/fixtures/llm/*.json`).
 - Retries: 2 with backoff on transient errors; circuit breaker opens after 3 consecutive failures for 60 s → degraded mode.
 - Cost meter: price table in config; per-incident and daily totals; `LLM_DAILY_BUDGET_USD` → degraded mode when exceeded.
-- Uses of GenAI (document all in `AI_IMPLEMENTATION.md`): (1) Investigator tool-use reasoning, (2) RCA hypotheses, (3) remediation planning from catalog, (4) log template summarization (fast model), (5) incident report/postmortem writing, (6) optional "Ask Sentinel" chat about an incident (read-only).
+- Uses of GenAI (document all in `AI_IMPLEMENTATION.md`): (1) Investigator tool-use reasoning, (2) RCA hypotheses, (3) remediation planning from catalog, (4) log template summarization (fast model), (5) incident report/postmortem writing, (6) optional "Ask Bugbane" chat about an incident (read-only).
 - Prompts live in `sentinel_brain/llm/prompts/*.md` with versions; prompt version stored with each LLM call.
 
 ### 8.11 Audit log (fills G14)
@@ -362,7 +362,7 @@ Tests: service routes, chaos endpoints guarded by token, metrics exposed.
 - `curl localhost:8080/api/checkout` returns 200 with loadgen running.
 - Prometheus shows all 4 targets UP.
 - Each chaos endpoint visibly changes its metric (verify via Prometheus query in a test script).
-- `crash` → container exits and Docker restarts it **only if** restart policy says so (set demo services to `restart: "no"` so Sentinel's restart is visible; document this).
+- `crash` → container exits and Docker restarts it **only if** restart policy says so (set demo services to `restart: "no"` so Bugbane's restart is visible; document this).
 
 ### Phase 2 — Collectors, storage, catalog, dependency graph (≈3 h)
 Tasks: Postgres models + Alembic; `services.yaml` loader; collectors (Prometheus query loop, Docker stats via socket proxy, log streaming + Drain3, events stream); in-memory ring buffer (last 30 min) + persisted anomalies/evidence; dependency discovery; REST `/api/services`, `/api/services/{name}/metrics`, `/api/graph`; WebSocket `metrics.tick`.
@@ -394,7 +394,7 @@ Pages/components:
 1. **Overview:** KPI tiles (services healthy, open incidents, MTTD, MTTR, auto-resolved %, AI cost today), live **Service Health Map** (React Flow graph; node color = health; edge thickness = rps; animated red path for blast radius), autonomy mode toggle, DEGRADED banner.
 2. **Incidents list:** sorted by priority score; severity, state, root service, confidence, age.
 3. **Incident detail (the money screen):** timeline (detected → correlated → investigated → diagnosed → approved → executed → verified); **Agent trace** live feed; evidence list with kinds and quarantine flags; hypotheses with confidence bars and ✓/✗ grounded claims; action plan with risk tier, dry-run diff, **Approve/Reject** with reason; verification chart (before/after, criteria checks); KB "seen before"; cost/tokens; Download report.
-4. **Chaos Lab:** buttons for each scenario S1–S9 (calls Sentinel's `/api/chaos/{scenario}` which proxies to demo app; disabled in "production" mode); deploy v1/v2 control.
+4. **Chaos Lab:** buttons for each scenario S1–S9 (calls Bugbane's `/api/chaos/{scenario}` which proxies to demo app; disabled in "production" mode); deploy v1/v2 control.
 5. **Approvals inbox.**
 6. **Security:** quarantined telemetry, blocked actions, policy denials.
 7. **Knowledge base:** fingerprints, success rates.
@@ -413,7 +413,7 @@ Tests: lines quarantined; LLM prompt contains no raw injected text; any plan ref
 1. Predictive OOM alert + pre-emptive restart (S1 shows "Predicted exhaustion in 3m40s" before failure).
 2. Incident prioritization score in UI (already computed in Phase 3 — surface it with explanation tooltip).
 3. Cost optimization card.
-4. "Ask Sentinel" read-only chat on incident page (uses evidence only, cites EV IDs).
+4. "Ask Bugbane" read-only chat on incident page (uses evidence only, cites EV IDs).
 5. Stretch: Kubernetes adapter (k3d) behind the same Executor interface.
 
 ### Phase 10 — Evaluation harness (≈3 h) — fills G13 and §5.1 "evaluation of AI outputs"
@@ -439,8 +439,8 @@ Output: `docs/EVAL_REPORT.md` (tables + interpretation) and Evaluation page char
 ### Phase 11 — Cloud deployment & self-resilience (≈3 h)
 Deploy (default plan): **one cloud VM** (2 vCPU / 8 GB, Ubuntu LTS, region close to judges e.g. Mumbai) running `docker-compose.yml` + `docker-compose.cloud.yml` (Caddy HTTPS on a domain or `<ip>.sslip.io`, dashboard login, chaos lab protected, firewall only 80/443/22-from-your-IP). `scripts/deploy_cloud.sh` does: install Docker, copy repo, set `.env`, `make up`, run migrations, seed.
 Alternative noted in `CLOUD_DEPLOYMENT.md`: brain on a managed container service + managed Postgres (scalability story), monitored app on VM.
-Self-resilience (**demonstrate failure handling of Sentinel itself**):
-- restart policies + healthchecks for Sentinel containers;
+Self-resilience (**demonstrate failure handling of Bugbane itself**):
+- restart policies + healthchecks for Bugbane containers;
 - incident state & action ledger persisted → `docker kill sentinel-brain` during REMEDIATING → brain restarts, resumes incident, does **not** double-execute (idempotency key);
 - LLM outage simulation (`LLM_PROVIDER=broken` toggle in admin) → degraded mode, still resolves S1/S4;
 - `/api/health` reports component status; UI shows it.
@@ -483,7 +483,7 @@ Executor (internal): POST /execute {ticket, signature}  POST /simulate  GET /hea
 
 ## 11. DEMO SCRIPT (7 minutes — rehearse until boring)
 
-1. **(0:00) Hook:** "Monitoring tells you something broke. Sentinel fixes it — safely — and proves it." Show Overview: healthy graph, baseline learned, live cloud URL.
+1. **(0:00) Hook:** "Monitoring tells you something broke. Bugbane fixes it — safely — and proves it." Show Overview: healthy graph, baseline learned, live cloud URL.
 2. **(0:40) S1 — PDF's own scenario:** trigger memory leak → *predicted* exhaustion alert → agent trace streams → RCA with verified evidence → auto `restart_service` (T1) → verification chart turns green → report. Point at MTTD/MTTR numbers.
 3. **(2:00) S5 — correlation:** inventory latency → 3 alerts collapse into 1 incident, graph highlights blast radius, root = inventory → `isolate_service` needs approval → approval card (evidence, blast radius, rollback plan) → approve with reason → gateway serves degraded-but-up.
 4. **(3:15) S8 — self-correction:** bad deploy; restart tried → verifier says FAILED → alternative: rollback to known-good v1 → approve → resolved. "It knows when its own fix didn't work."

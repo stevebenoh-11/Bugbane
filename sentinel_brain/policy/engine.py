@@ -160,7 +160,7 @@ class RulePolicyEngine:
             if service not in ctx.managed_services:
                 raise _Denied(
                     f"{service} is not a managed service (sentinel.managed=true): "
-                    "outside Sentinel's blast radius",
+                    "outside Bugbane's blast radius",
                     "policy_denial",
                 )
             reasons.append(f"{service} is a managed service")

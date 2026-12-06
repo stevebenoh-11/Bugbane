@@ -7,10 +7,10 @@ function loginErrorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 401) return 'Wrong username or password.'
     if (e.status === 429) return 'Too many attempts. Wait a minute and try again.'
-    if (e.status === 0 || e.status >= 500) return `Sentinel brain unavailable (${e.message}).`
+    if (e.status === 0 || e.status >= 500) return `Bugbane brain unavailable (${e.message}).`
     return e.message
   }
-  return 'Cannot reach the Sentinel brain.'
+  return 'Cannot reach the Bugbane brain.'
 }
 
 export default function LoginPage() {
@@ -45,7 +45,7 @@ export default function LoginPage() {
       <form className="login-card" onSubmit={(e) => void handleSubmit(e)} aria-label="Sign in">
         <div className="brand" style={{ border: 'none', padding: 0, height: 'auto' }}>
           <span className="brand-mark" aria-hidden="true" />
-          SENTINEL
+          BUGBANE
         </div>
         <p className="muted small">Self-healing operations console. Sign in to continue.</p>
         <label className="field">

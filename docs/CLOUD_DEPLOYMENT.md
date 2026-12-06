@@ -1,6 +1,6 @@
 # Cloud deployment
 
-Phase 11. How Sentinel runs on a public VM, how it survives its own failures, how it would scale,
+Phase 11. How Bugbane runs on a public VM, how it survives its own failures, how it would scale,
 and what it costs. Files: `docker-compose.cloud.yml`, `deploy/Caddyfile`, `scripts/deploy_cloud.sh`,
 `scripts/verify_resilience.py`. Decisions: D-075 to D-079 in `DECISIONS.md`.
 
@@ -17,7 +17,7 @@ and what it costs. Files: `docker-compose.cloud.yml`, `deploy/Caddyfile`, `scrip
 | Login | dashboard login (JWT, D-045), the same for the companion; admin password generated on the VM or passed by you |
 | Chaos Lab | on for the demo (`CHAOS_ENABLED=true`), behind an operator login; `false` turns it off |
 
-The whole demo (Sentinel + ShopLite + load generator + Prometheus) used under 1 GB of RAM at
+The whole demo (Bugbane + ShopLite + load generator + Prometheus) used under 1 GB of RAM at
 steady state when measured locally; 8 GB leaves ample room for `scale_out` replicas, image builds
 and the S1 memory leak. On disk the largest item is the Flutter build image used to build the
 companion (about 7 GB unpacked, pulled on the first deploy).
@@ -28,7 +28,7 @@ For a longer-lived deployment, keep the same containers but move state out of th
 
 | Concern | Single VM (default) | Managed alternative |
 |---|---|---|
-| Sentinel DB | `sentinel-db` container + volume | Managed Postgres (RDS / Cloud SQL / Azure Database), PITR backups |
+| Bugbane DB | `sentinel-db` container + volume | Managed Postgres (RDS / Cloud SQL / Azure Database), PITR backups |
 | TLS + edge | Caddy on the VM | Cloud load balancer + managed certificate (Caddy removed) |
 | Metrics | Prometheus container, 6 h retention | Managed Prometheus (AMP / GMP) via `remote_write` |
 | Secrets | `.env` on the VM, mode 600 | Secret Manager / SSM Parameter Store injected as env |
@@ -82,7 +82,7 @@ everything else to the dashboard; the companion's own API calls (`/api`) take th
 so the brain still has a single way in (D-088). Docker publishes 80/443 itself (Docker's iptables
 rules bypass ufw), which is why nothing else may be published on the VM.
 
-## 3. Reliability: Sentinel watching itself
+## 3. Reliability: Bugbane watching itself
 
 | Failure | What happens | Where |
 |---|---|---|
@@ -91,10 +91,10 @@ rules bypass ufw), which is why nothing else may be published on the VM.
 | Brain dies with an approval pending | the approval keeps its original expiry; housekeeping expires it on time | D-076 |
 | Executor dies mid-action | its ledger (volume `executor-data`) keeps the key; a replay returns the stored result | D-007, D-049 |
 | LLM outage / no key / budget spent | the gateway's circuit breaker opens; RCA falls back to the deterministic diagnoser + knowledge base. Remediation, policy and verification never need the LLM | D-003, D-044, D-075 |
-| Postgres down | brain health reports `db: down` and the dashboard shows SENTINEL DOWN; Postgres comes back through its restart policy and its data volume | health API |
+| Postgres down | brain health reports `db: down` and the dashboard shows BUGBANE DOWN; Postgres comes back through its restart policy and its data volume | health API |
 | Prometheus / socket proxy down | collectors degrade (fewer signals), health shows the component `down` | health API |
-| VM reboot | Docker starts on boot; every container has `restart: unless-stopped` (ShopLite services keep `restart: "no"` on purpose, D-024, so a crash stays visible until Sentinel fixes it) | compose |
-| Container hangs (not dead) | each Sentinel container has a healthcheck; status is visible in `docker compose ps` and K3 | compose, K3 |
+| VM reboot | Docker starts on boot; every container has `restart: unless-stopped` (ShopLite services keep `restart: "no"` on purpose, D-024, so a crash stays visible until Bugbane fixes it) | compose |
+| Container hangs (not dead) | each Bugbane container has a healthcheck; status is visible in `docker compose ps` and K3 | compose, K3 |
 
 Note on the kill test: `docker kill` is an API stop, and Docker deliberately does not restart a
 container stopped that way. A real crash is a process dying on its own, so the brain runs with
@@ -148,12 +148,12 @@ before quoting; prices vary by region and change over time).
 | LLM, per month at N incidents/day | **TBD from eval** <!-- EVAL: avg_cost_usd × N × 30 --> | capped by `LLM_DAILY_BUDGET_USD` (default $5/day ⇒ ≤ $150) |
 | Managed alternative (Postgres + LB + managed Prometheus) | ≈ +$60 – 120 | smallest tiers |
 
-Degraded mode costs $0 in LLM: with no key (or the toggle on `off`) Sentinel still detects,
+Degraded mode costs $0 in LLM: with no key (or the toggle on `off`) Bugbane still detects,
 remediates and verifies; only RCA quality drops (see the eval's no-LLM column).
 
 ## 6. Deploy, step by step
 
-Prerequisites (you do these; Sentinel's scripts never touch a cloud account):
+Prerequisites (you do these; Bugbane's scripts never touch a cloud account):
 
 1. Create the VM (section 1). Add your SSH public key; the default user needs passwordless sudo.
 2. In the cloud firewall / security group, allow TCP 80 and 443 (and UDP 443) from anywhere and
@@ -207,7 +207,7 @@ is an external volume).
    SENTINEL_URL=https://<domain> python3 scripts/verify_resilience.py K3 K2 K1
    ```
 
-   - **K3** health: every component reported; every Sentinel container (and `sentinel-caddy`) has a
+   - **K3** health: every component reported; every Bugbane container (and `sentinel-caddy`) has a
      restart policy and a healthcheck and is healthy.
    - **K2** degraded: LLM switched to `outage` → health `llm: down`, `degraded_mode: true` → S4
      still RESOLVED on the deterministic fallback with 0 tokens → provider restored.

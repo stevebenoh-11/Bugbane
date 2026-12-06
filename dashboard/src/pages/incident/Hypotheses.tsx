@@ -93,7 +93,7 @@ export function Hypotheses({
     >
       {rcaStatus === 'INCONCLUSIVE' && (
         <div className="inc-callout inc-callout-warn">
-          RCA inconclusive (top confidence &lt; 50%): Sentinel will not act on its own.
+          RCA inconclusive (top confidence &lt; 50%): Bugbane will not act on its own.
           {missing && missing.length > 0 && (
             <ul>
               {missing.map((m) => (

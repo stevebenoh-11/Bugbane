@@ -86,7 +86,7 @@ def _provider(client: FakeClient, **kw: Any) -> AnthropicProvider:
 
 async def _json(provider: AnthropicProvider, model: str = RCA) -> tuple[str, Any]:
     return await provider.complete_json(
-        system="You are Sentinel.",
+        system="You are Bugbane.",
         messages=[Message(role="user", text="CANDIDATE: inventory dependency_failure")],
         schema=rca_json_schema(),
         model=model,
@@ -111,7 +111,7 @@ async def test_complete_json_request_shape_and_result() -> None:
     assert client.timeouts == [60.0]
     assert call["model"] == RCA and call["max_tokens"] == 4096
     assert call["system"] == [
-        {"type": "text", "text": "You are Sentinel.", "cache_control": {"type": "ephemeral"}}
+        {"type": "text", "text": "You are Bugbane.", "cache_control": {"type": "ephemeral"}}
     ]
     assert call["messages"] == [
         {

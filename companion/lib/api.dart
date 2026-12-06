@@ -1,4 +1,4 @@
-// REST client for the Sentinel brain (docs/API.md). Same origin on the web (the companion's nginx
+// REST client for the Bugbane brain (docs/API.md). Same origin on the web (the companion's nginx
 // proxies /api to the brain); on a device, pass --dart-define=SENTINEL_API=https://<host>.
 import 'dart:convert';
 

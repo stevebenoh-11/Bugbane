@@ -1,6 +1,6 @@
 """/admin/circuit: manual circuit breakers.
 
-Driven by Sentinel's isolate_service action, through the executor.
+Driven by Bugbane's isolate_service action, through the executor.
 """
 
 import hmac

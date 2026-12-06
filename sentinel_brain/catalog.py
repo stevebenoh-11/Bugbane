@@ -75,7 +75,7 @@ class Catalog(BaseModel):
         return [s.name for s in self.services]
 
     def app_services(self) -> list[ServiceSpec]:
-        """Only kind=service (the ones with metrics, SLOs and containers Sentinel may act on)."""
+        """Only kind=service (the ones with metrics, SLOs and containers Bugbane may act on)."""
         return [s for s in self.services if s.kind == "service"]
 
     def declared_edges(self) -> list[tuple[str, str]]:

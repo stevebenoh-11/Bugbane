@@ -82,7 +82,7 @@ SEGMENTS: Final[tuple[Segment, ...]] = (
         "talk",
         (
             "Overview: healthy service map, KPI tiles, baseline learned, (cloud URL).",
-            '"Monitoring tells you something broke. Sentinel fixes it, safely, and proves it."',
+            '"Monitoring tells you something broke. Bugbane fixes it, safely, and proves it."',
         ),
     ),
     Segment(
@@ -134,7 +134,7 @@ SEGMENTS: Final[tuple[Segment, ...]] = (
             "Terminal: python3 scripts/demo.py crash-brain -> BRAIN UNREACHABLE banner -> back.",
             "Incident and pending approval are still there (state in Postgres); reject S7's with a"
             " reason.",
-            "Top bar LLM: 'outage' -> DEGRADED MODE banner; Sentinel works on without the LLM.",
+            "Top bar LLM: 'outage' -> DEGRADED MODE banner; Bugbane works on without the LLM.",
         ),
     ),
     Segment(
@@ -432,7 +432,7 @@ def prepare(*, yes: bool, do_reset: bool) -> int:
                     "pass --yes (make demo YES=1) to run it without a terminal"
                 )
                 return 2
-            print("This wipes ALL Sentinel and ShopLite data (incidents, audit log, knowledge")
+            print("This wipes ALL Bugbane and ShopLite data (incidents, audit log, knowledge")
             print("base, metrics) and restarts the stack clean on v1, exactly like `make reset`.")
             if not confirmed(input(f"Type '{CONFIRM_WORD}' to continue: ")):
                 print("aborted; nothing changed")

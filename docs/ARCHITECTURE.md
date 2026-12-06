@@ -1,6 +1,6 @@
 # Architecture
 
-How Sentinel is put together, as built. The plan it follows is [BUILD_PLAN.md](BUILD_PLAN.md)
+How Bugbane is put together, as built. The plan it follows is [BUILD_PLAN.md](BUILD_PLAN.md)
 section 6; every deviation is in [DECISIONS.md](DECISIONS.md). The cloud variant (Caddy in front,
 one VM) is in [CLOUD_DEPLOYMENT.md](CLOUD_DEPLOYMENT.md).
 
@@ -65,8 +65,8 @@ container only by sending the executor a ticket it accepts (see [SECURITY.md](SE
 Labels: ShopLite containers carry `sentinel.service`, `sentinel.version` and
 `sentinel.managed=true`. Collectors observe every container labelled `sentinel.service` (including
 `shop-db` and `redis`); Prometheus scrapes, and the executor acts on, only `sentinel.managed=true`
-containers (D-033). ShopLite runs with `restart: "no"` so failures stay visible until Sentinel
-fixes them (D-024). Sentinel's own containers use `restart: unless-stopped` and healthchecks; the
+containers (D-033). ShopLite runs with `restart: "no"` so failures stay visible until Bugbane
+fixes them (D-024). Bugbane's own containers use `restart: unless-stopped` and healthchecks; the
 brain runs with `init: true` so a crashed uvicorn is restarted by the policy (D-078).
 
 ## 2. Components
@@ -77,7 +77,7 @@ brain runs with `init: true` so a crashed uvicorn is restarted by the policy (D-
 | Catalog | [sentinel_brain/catalog.py](../sentinel_brain/catalog.py), [config/services.yaml](../config/services.yaml) | Services, criticality, SLOs, owners, declared dependencies |
 | Detection | [sentinel_brain/detection/](../sentinel_brain/detection/), [config/detection.yaml](../config/detection.yaml) | EWMA z-score (3-sample persistence), hard SLO rules, multi-window burn rate, Drain3 log anomalies, Docker events, predictive memory exhaustion |
 | Correlation | [sentinel_brain/correlation/](../sentinel_brain/correlation/) | Dependency graph (declared ∪ discovered), grouping (120 s, 2 hops), root-candidate ranking, category, priority 0–100 |
-| Agents | [sentinel_brain/agents/](../sentinel_brain/agents/) | `MonitorAgent` (detect → correlate → open/update incidents), `InvestigationAgent` (evidence → RCA), `RemediationAgent` (plan → policy → executor → verify → KB), Ask Sentinel |
+| Agents | [sentinel_brain/agents/](../sentinel_brain/agents/) | `MonitorAgent` (detect → correlate → open/update incidents), `InvestigationAgent` (evidence → RCA), `RemediationAgent` (plan → policy → executor → verify → KB), Ask Bugbane |
 | Investigation | [sentinel_brain/investigation/](../sentinel_brain/investigation/) | Pre-collection, sanitizer, read-only tools, Investigator loop, Diagnoser, Grounding Verifier, confidence, deterministic fallback, agent trace |
 | LLM layer | [sentinel_brain/llm/](../sentinel_brain/llm/), [config/llm.yaml](../config/llm.yaml) | Provider interface (Anthropic, Ollama, Mock, Broken), gateway with circuit breaker, budget, cost meter, versioned prompts |
 | Safety | [sentinel_brain/safety/injection.py](../sentinel_brain/safety/injection.py) | Injection rules on folded text (D-060) |
@@ -317,7 +317,7 @@ and never runs chaos or changes settings. The web build is served the same way a
 ([companion/nginx.conf](../companion/nginx.conf)); a native build points `SENTINEL_API` at the
 brain's HTTPS URL.
 
-## 8. Failure handling of Sentinel itself
+## 8. Failure handling of Bugbane itself
 
 The brain persists every state transition. After a crash, `RemediationAgent.resume` and the
 Monitor continue every non-terminal incident from Postgres and re-send an interrupted action with

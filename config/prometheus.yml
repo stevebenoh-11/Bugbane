@@ -1,4 +1,4 @@
-# Prometheus for Sentinel. Targets are discovered from Docker (through the read-only socket proxy),
+# Prometheus for Bugbane. Targets are discovered from Docker (through the read-only socket proxy),
 # so replicas created by scale_out are scraped automatically (DECISIONS D-008).
 global:
   scrape_interval: 5s

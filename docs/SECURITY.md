@@ -1,6 +1,6 @@
 # Security
 
-Sentinel is an AI agent with the power to restart, scale, isolate and roll back production
+Bugbane is an AI agent with the power to restart, scale, isolate and roll back production
 services. This document covers what can go wrong, what stops it, and what is still open.
 Implementation decisions: D-019, D-020, D-045, D-047, D-049, D-055, D-060 to D-064, D-077 to D-079
 in [DECISIONS.md](DECISIONS.md).
@@ -18,7 +18,7 @@ in [DECISIONS.md](DECISIONS.md).
 
 Untrusted inputs: everything the monitored system produces (log lines, metric labels, container
 names and labels, event messages), every LLM output, every HTTP request to the brain, and the
-question text of Ask Sentinel.
+question text of Ask Bugbane.
 
 ```mermaid
 flowchart LR
@@ -187,7 +187,7 @@ Stated plainly so they are not mistaken for guarantees:
    it; there is no MFA and no per-user accounts. Roles exist in the token and are enforced.
 7. **JWT in the WebSocket URL** (`/ws?token=`), as browsers cannot set headers on WebSockets; it can
    appear in proxy access logs.
-8. **Rate limits are process-local** (login, Ask Sentinel). The login limit keys on the TCP peer:
+8. **Rate limits are process-local** (login, Ask Bugbane). The login limit keys on the TCP peer:
    behind the dashboard's nginx (and Caddy) the brain sees the proxy's address, so failed logins
    from anyone count against one shared bucket (5 per minute), which also makes login lockout a
    cheap denial of service. Trusting `X-Forwarded-For` from the proxy would fix it. Locally the

@@ -1,4 +1,4 @@
-# Sentinel API contract
+# Bugbane API contract
 
 Frozen in Phase 0. The dashboard is built against this document. Any change must land together with the
 code change and a `docs/DECISIONS.md` entry.
@@ -571,7 +571,7 @@ payments v1 if another version runs. Response `200` (`503` only if nothing was r
             "detail": "connect error"}]}
 ```
 `status`: `ok` | `skipped` | `unreachable` | `error`. A service crashed by S4 stays `unreachable`
-until Sentinel restarts it or `make reset` runs (the brain has no Docker access).
+until Bugbane restarts it or `make reset` runs (the brain has no Docker access).
 
 ---
 

@@ -3,8 +3,8 @@
 [AdoptionLab.AI](https://adoptionlabai.learnworlds.com) is a human-centred AI adoption and
 change-management training programme: GenAI belt levels, the PDSA (Plan-Do-Study-Act) improvement
 cycle, people-first design and governed pilots. It is a methodology, not software: it has no API or
-SDK, and Sentinel does not call it or ship any of its code. This page shows how its practices map
-onto what Sentinel already does, and how a team would roll Sentinel out the AdoptionLab.AI way
+SDK, and Bugbane does not call it or ship any of its code. This page shows how its practices map
+onto what Bugbane already does, and how a team would roll Bugbane out the AdoptionLab.AI way
 (decision [D-085](DECISIONS.md)).
 
 ## 1. Every incident is one PDSA cycle
@@ -12,7 +12,7 @@ onto what Sentinel already does, and how a team would roll Sentinel out the Adop
 Each incident runs the cycle once, and again when the first fix does not hold. The dashboard
 labels every timeline step with its PDSA stage (Plan / Do / Study / Act) on the incident page.
 
-| PDSA | Sentinel stage | What happens | Code |
+| PDSA | Bugbane stage | What happens | Code |
 |---|---|---|---|
 | **Plan** | Detect → correlate → investigate → **diagnose (RCA)** → **choose an action** | Anomalies are grouped into one incident; the Investigator gathers evidence; the Diagnoser ranks root-cause hypotheses with a confidence score (LLM, or the deterministic fallback); the planner picks catalog actions for the top hypothesis, preferring what worked before for the same fingerprint; the Policy Engine decides auto-run, approval or deny | [investigation/diagnoser.py](../sentinel_brain/investigation/diagnoser.py), [investigation/fallback.py](../sentinel_brain/investigation/fallback.py), [investigation/grounding.py](../sentinel_brain/investigation/grounding.py), [agents/remediation.py](../sentinel_brain/agents/remediation.py) (`plan`), [policy/engine.py](../sentinel_brain/policy/engine.py) |
 | **Do** | **Execute** | The least-privilege Executor runs only catalog actions, each carried by an HMAC-signed, short-lived ticket, and records it in its ledger (idempotent: a re-sent ticket does not run twice) | [sentinel_executor/main.py](../sentinel_executor/main.py), [sentinel_executor/actions/](../sentinel_executor/actions/), [sentinel_executor/tickets.py](../sentinel_executor/tickets.py), [sentinel_executor/ledger.py](../sentinel_executor/ledger.py) |
@@ -25,7 +25,7 @@ knowledge-base match.
 
 ## 2. People first: operators stay in control
 
-AdoptionLab.AI puts people before automation. Sentinel's [golden rules](BUILD_PLAN.md#1-golden-rules)
+AdoptionLab.AI puts people before automation. Bugbane's [golden rules](BUILD_PLAN.md#1-golden-rules)
 encode the same idea:
 
 - **The AI recommends; it never acts.** The LLM can only name `action_id`s from a fixed catalog
@@ -45,19 +45,19 @@ encode the same idea:
   turns automation down instantly; reversible actions have an **Undo** button.
 - **Nothing is hidden.** Every detection, hypothesis, decision, approval, action and verification
   is in the hash-chained audit log ([audit/log.py](../sentinel_brain/audit/log.py), golden rule 6).
-- **Honest degradation.** Without the LLM, Sentinel says so (DEGRADED MODE banner) and keeps working
+- **Honest degradation.** Without the LLM, Bugbane says so (DEGRADED MODE banner) and keeps working
   on deterministic rules (golden rule 5).
 
 ## 3. Governed pilot: rollout in stages
 
-Roll Sentinel out the way AdoptionLab.AI runs a governed pilot: start with the AI only advising,
+Roll Bugbane out the way AdoptionLab.AI runs a governed pilot: start with the AI only advising,
 widen its authority one step at a time, and move on only when the evidence says so. Each stage is a
 setting that already exists; nothing new has to be built.
 
-| Stage | Setting | What Sentinel may do | Move on when (suggested) |
+| Stage | Setting | What Bugbane may do | Move on when (suggested) |
 |---|---|---|---|
 | **1. Suggest only** | `AUTONOMY_MODE=off` (or the Autonomy control set to **OFF**) | Detects, investigates, diagnoses and proposes plans; the policy denies every planned action except T0 notifications to on-call ("recommendation only"); an operator can still run an action by hand | Operators rate most RCAs 👍 over a few weeks of real incidents; no claim found ungrounded on review; `make eval` RCA accuracy is acceptable to the team |
-| **2. Approve to run** | `AUTONOMY_MODE=suggest` | Every non-T0 action waits for a human approval with a reason; approved actions are executed, verified and undone when they fail | Approved actions verify successfully; approvers rarely reject Sentinel's proposals; undo has been exercised at least once |
+| **2. Approve to run** | `AUTONOMY_MODE=suggest` | Every non-T0 action waits for a human approval with a reason; approved actions are executed, verified and undone when they fail | Approved actions verify successfully; approvers rarely reject Bugbane's proposals; undo has been exercised at least once |
 | **3. Auto-run low-risk actions** | `AUTONOMY_MODE=auto` with [config/policy.yaml](../config/policy.yaml) as shipped | T1 actions (restart, scale out, raise memory limit, un-isolate) run automatically at confidence ≥ 0.7 without quarantined evidence; T2 still needs approval; T3 never runs | Ongoing: review the audit log and KB outcomes regularly; tighten `confidence_gate`, cooldowns or tiers per service if needed |
 
 Governance at every stage: per-service rate limits and cooldowns, a cap on attempts per incident,

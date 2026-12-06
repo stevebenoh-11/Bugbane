@@ -112,7 +112,7 @@ export const INCIDENT_STATES: readonly IncidentState[] = [
   'ESCALATED',
   'FAILED',
 ]
-/** States that need no further work from Sentinel. */
+/** States that need no further work from Bugbane. */
 export const CLOSED_STATES: readonly IncidentState[] = ['RESOLVED', 'ESCALATED', 'FAILED']
 
 export type Category =

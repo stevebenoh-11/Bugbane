@@ -14,7 +14,7 @@ class HealthScreen extends StatelessWidget {
   final SentinelApi api;
 
   static const _modes = {
-    'off': 'Sentinel recommends fixes; nothing runs on its own.',
+    'off': 'Bugbane recommends fixes; nothing runs on its own.',
     'suggest': 'Every fix waits for an approval before it runs.',
     'auto': 'Low-risk fixes (T1) run on their own when confidence is at least 70%; T2 waits for a person.',
   };
@@ -46,8 +46,8 @@ class HealthScreen extends StatelessWidget {
                           Text('Overall: ${h.status}', style: t.headline),
                           Text(
                             h.degradedMode
-                                ? 'Running in degraded mode · Sentinel ${h.version}'
-                                : 'All systems reporting · Sentinel ${h.version}',
+                                ? 'Running in degraded mode · Bugbane ${h.version}'
+                                : 'All systems reporting · Bugbane ${h.version}',
                             style: t.small,
                           ),
                         ]),

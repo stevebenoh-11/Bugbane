@@ -66,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Row(children: [
                       Icon(Icons.shield_outlined, size: 28, color: t.accent),
                       const SizedBox(width: Space.sm),
-                      Text('Sentinel', style: t.headline.copyWith(fontSize: 24, letterSpacing: -0.4)),
+                      Text('Bugbane', style: t.headline.copyWith(fontSize: 24, letterSpacing: -0.4)),
                     ]),
                     const SizedBox(height: Space.xs),
                     Text('On-call companion: incidents, decisions and health.', style: t.small),
@@ -104,7 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           : const Text('Sign in'),
                     ),
                     const SizedBox(height: Space.lg),
-                    Text('Same account as the Sentinel dashboard.', style: t.small, textAlign: TextAlign.center),
+                    Text('Same account as the Bugbane dashboard.', style: t.small, textAlign: TextAlign.center),
                   ],
                 ),
               ),

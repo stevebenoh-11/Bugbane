@@ -2,7 +2,7 @@
 
 The HTTP surface is in chaos_api.py and needs CHAOS_ENABLED plus the token.
 
-Faults never announce themselves in the service logs: the logs are evidence for Sentinel, and a line
+Faults never announce themselves in the service logs: the logs are evidence for Bugbane, and a line
 saying "chaos: leaking memory" would hand it the answer (D-023).
 """
 

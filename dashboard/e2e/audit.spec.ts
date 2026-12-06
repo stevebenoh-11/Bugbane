@@ -1,6 +1,6 @@
 // Full UI audit: every page on desktop and mobile, console/page errors, failed requests,
 // broken text, overflow and the read-only interactions. Writes e2e/.results/audit.json for
-// scripts/ui_audit_report.py. Changes nothing on the stack except one Ask Sentinel question.
+// scripts/ui_audit_report.py. Changes nothing on the stack except one Ask Bugbane question.
 //   python scripts/run_e2e.py e2e/audit.spec.ts
 import { mkdirSync, writeFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
@@ -232,7 +232,7 @@ for (const [label, viewport] of [
   });
 }
 
-test("incident pages, Ask Sentinel and navigation", async ({ page }) => {
+test("incident pages, Ask Bugbane and navigation", async ({ page }) => {
   test.skip(!USER || !PASSWORD, "credentials missing");
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -320,7 +320,7 @@ test("incident pages, Ask Sentinel and navigation", async ({ page }) => {
     await settle(page);
     const box = page.getByRole("textbox", { name: /ask|question/i }).first();
     if ((await box.count()) === 0)
-      add("warning", area, "ask", "no Ask Sentinel input found");
+      add("warning", area, "ask", "no Ask Bugbane input found");
     else {
       await box.fill("What was the root cause and which evidence supports it?");
       const resp = page
@@ -332,7 +332,7 @@ test("incident pages, Ask Sentinel and navigation", async ({ page }) => {
       else if (!r.ok()) add("error", area, "ask", `HTTP ${r.status()}`);
       else {
         await page.waitForTimeout(1000);
-        passed.push(`Ask Sentinel answered on ${id} (HTTP ${r.status()})`);
+        passed.push(`Ask Bugbane answered on ${id} (HTTP ${r.status()})`);
         await inspect(page, area);
       }
     }

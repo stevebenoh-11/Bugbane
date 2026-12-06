@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy Sentinel to one Ubuntu VM (Phase 11, docs/CLOUD_DEPLOYMENT.md). Idempotent: run it again
+# Deploy Bugbane to one Ubuntu VM (Phase 11, docs/CLOUD_DEPLOYMENT.md). Idempotent: run it again
 # after every code change. You run it; nothing here runs from CI.
 #
 # From your machine (copies the repo over SSH, then runs the VM half there):
@@ -121,7 +121,7 @@ as_docker() { # run a command with docker access, even before a re-login picks u
 
 remote_main() {
   cd "$REPO_DIR"
-  [ -f docker-compose.cloud.yml ] || die "run this from the Sentinel repo"
+  [ -f docker-compose.cloud.yml ] || die "run this from the Bugbane repo"
   command -v sudo >/dev/null || die "sudo is required"
   [ "$(id -u)" != 0 ] || die "run as a sudo-capable user, not root (files must belong to you)"
 
@@ -219,7 +219,7 @@ remote_main() {
   [ "$code" = 200 ] || die "https://$domain/api/health answered '$code' after 5 min: \
 check DNS, ports 80/443 in the cloud firewall, and 'docker compose logs caddy'"
 
-  log "Sentinel is up: https://$domain"
+  log "Bugbane is up: https://$domain"
   echo "  Companion app (phone): https://$domain/companion/"
   echo "  Login: the ADMIN_USERNAME / ADMIN_PASSWORD you passed, or read them on the VM with"
   echo "    grep -E '^ADMIN_(USERNAME|PASSWORD)=' $REPO_DIR/.env"

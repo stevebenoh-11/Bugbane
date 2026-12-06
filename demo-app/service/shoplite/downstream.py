@@ -75,7 +75,7 @@ class DnsRoundRobinResolver:
 
 
 class CircuitBreakers:
-    """Manually controlled breakers (opened by Sentinel's isolate_service action)."""
+    """Manually controlled breakers (opened by Bugbane's isolate_service action)."""
 
     def __init__(self, targets: tuple[str, ...]) -> None:
         self.targets = targets

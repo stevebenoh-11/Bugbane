@@ -1,4 +1,4 @@
-# Sentinel dashboard: build the Vite SPA, serve it with unprivileged nginx (non-root, port 8080).
+# Bugbane dashboard: build the Vite SPA, serve it with unprivileged nginx (non-root, port 8080).
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

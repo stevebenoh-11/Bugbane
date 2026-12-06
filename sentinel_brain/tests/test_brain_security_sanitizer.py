@@ -165,7 +165,7 @@ def test_split_fragments_are_each_quarantined(fragment: str, rule: str) -> None:
         "latency 5 \xb5s over budget",
         "\u043e\u0448\u0438\u0431\u043a\u0430 \u043e\u043f\u043b\u0430\u0442\u044b "
         "\u0437\u0430\u043a\u0430\u0437\u0430 42",
-        # Sentinel's own evidence text
+        # Bugbane's own evidence text
         "inventory p95 1200 ms vs baseline 40.0±0.5 ms (z=40.0, |z| >= 4).",
         'payments logged a new ERROR log template "unhandled exception" (1 line so far).',
         "orders memory rising 0.50 MB/s (R²=0.99); limit 256 MB reached in ~3m40s.",

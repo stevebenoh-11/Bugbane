@@ -201,7 +201,7 @@ def reset_stack(env: Env) -> None:
     """`chaos.sh reset` (faults cleared, payments back on v1, baseline traffic); retried once."""
     try:
         env.chaos(["reset"], False)
-    except Exception as exc:  # a container Sentinel is restarting can fail `compose --wait`
+    except Exception as exc:  # a container Bugbane is restarting can fail `compose --wait`
         env.log(f"  reset failed ({exc}); retrying in {RESET_RETRY_S} s")
         env.sleep(RESET_RETRY_S)
         env.chaos(["reset"], False)
@@ -626,7 +626,7 @@ def _on_sigterm(signum: int, frame: FrameType | None) -> None:
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="python -m eval.runner",
-        description="Sentinel evaluation harness: inject S1-S9, score RCA/remediation, report.",
+        description="Bugbane evaluation harness: inject S1-S9, score RCA/remediation, report.",
     )
     p.add_argument("--runs", type=int, default=1, help="runs per scenario and mode (default 1)")
     p.add_argument("--mode", default="both", help="ai | rules_only | both (default both)")

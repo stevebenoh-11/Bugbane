@@ -118,7 +118,7 @@ def test_soonest_open_eta_wins_over_a_closed_one() -> None:
 
 
 def test_preemptive_restart_after_the_prediction_is_not_a_crash() -> None:
-    """Live S1 regression: Sentinel's own restart (kill + die exit 0) turned the incident into
+    """Live S1 regression: Bugbane's own restart (kill + die exit 0) turned the incident into
     'orders crashed (exit 0)'. The prediction came first, so it stays resource exhaustion."""
     anomalies = [
         _predicted(eta_s=230.0),

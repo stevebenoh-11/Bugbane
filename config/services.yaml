@@ -1,5 +1,5 @@
 # Service catalog (BUILD_PLAN 8.1, 8.3). Loaded by sentinel_brain/catalog.py at startup and synced to
-# the `services` table. `depends_on` are the *declared* edges of the dependency graph; Sentinel adds
+# the `services` table. `depends_on` are the *declared* edges of the dependency graph; Bugbane adds
 # *discovered* edges from http_client_requests_total / dependency_calls_total.
 #
 # kind:        service | database | cache

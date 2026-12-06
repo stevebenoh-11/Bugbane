@@ -1,4 +1,4 @@
-// "Ask Sentinel" (Phase 9 item 4): read-only questions about this incident, answered from its
+// "Ask Bugbane" (Phase 9 item 4): read-only questions about this incident, answered from its
 // evidence only (POST /api/incidents/{id}/ask). Citations link to the evidence list; a deterministic
 // answer (LLM unavailable) is flagged. Every string is a React text node (no innerHTML).
 import { type FormEvent, useState } from 'react'
@@ -12,7 +12,7 @@ const QUESTION_MAX = 500
 const SUGGESTIONS = [
   'Why did this happen?',
   'What evidence supports the root cause?',
-  'What did Sentinel do, and did it work?',
+  'What did Bugbane do, and did it work?',
 ] as const
 const EV_REF = /(EV-\d{4,})/g
 
@@ -97,9 +97,9 @@ export function AskSentinel({ incidentId }: { incidentId: string }) {
   }
 
   return (
-    <Card title="Ask Sentinel">
+    <Card title="Ask Bugbane">
       <div data-testid="ask-sentinel">
-        <form className="ask-form" onSubmit={onSubmit} aria-label="Ask Sentinel">
+        <form className="ask-form" onSubmit={onSubmit} aria-label="Ask Bugbane">
           <input
             aria-label="Question about this incident"
             placeholder="Ask about this incident…"

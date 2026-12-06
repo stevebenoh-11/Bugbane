@@ -1,4 +1,4 @@
-"""Ask Sentinel (BUILD_PLAN 8.10 use 6, Phase 9 item 4, D-067): a read-only question about one
+"""Ask Bugbane (BUILD_PLAN 8.10 use 6, Phase 9 item 4, D-067): a read-only question about one
 incident, answered only from that incident's facts and evidence, citing `EV-xxxx` ids.
 
 * LLM path: one `complete_json` call through the gateway (tier `fast`: model routing, budget,
@@ -383,12 +383,12 @@ async def answer_question(
     except LLMUnavailable as exc:
         return fallback_answer(detail, q, items, exc.reason)
     except LLMError as exc:
-        log.warning("Ask Sentinel LLM call failed: %s", type(exc).__name__)
+        log.warning("Ask Bugbane LLM call failed: %s", type(exc).__name__)
         return fallback_answer(detail, q, items, "llm_error")
     try:
         parsed = AskLLMAnswer.model_validate_json(_strip_fences(raw))
     except ValidationError:
-        log.warning("Ask Sentinel: invalid model output (%d chars)", len(raw))
+        log.warning("Ask Bugbane: invalid model output (%d chars)", len(raw))
         return fallback_answer(detail, q, items, "invalid_output")
     text, citations, dropped = ground_citations(parsed.answer, parsed.evidence_ids, items)
     return AskResult(

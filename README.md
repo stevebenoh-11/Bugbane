@@ -1,13 +1,13 @@
-# Project Sentinel
+# Project Bugbane
 
 **AI-powered autonomous operations for microservices: detect, investigate, act, verify, learn.**
-Sentinel watches a running system (metrics, logs, container events), detects anomalies with
+Bugbane watches a running system (metrics, logs, container events), detects anomalies with
 explainable statistics, groups related alerts into one incident, and finds the root cause with an
 LLM whose every claim is checked against stored evidence. It fixes the problem through a
 least-privilege executor that runs only catalog actions carried by HMAC-signed tickets, verifies
 the fix against the service's SLOs, tries the next plan (or undoes) when the fix did not work, and
 remembers what worked. Risky actions wait for a human, and every step lands in a tamper-evident
-audit log. The LLM is optional: without it Sentinel runs a deterministic root-cause analysis and
+audit log. The LLM is optional: without it Bugbane runs a deterministic root-cause analysis and
 says so (DEGRADED MODE). Built for TRIVORA 2026 against a demo shop ("ShopLite") with nine
 reproducible failure scenarios.
 
@@ -103,9 +103,9 @@ Cloud (one VM, Caddy, automatic HTTPS): `make deploy HOST=ubuntu@<vm-ip>`, see
 ## Scenarios
 
 Run them from the dashboard's **Chaos Lab** (or `make chaos S=S1`). Each one is a real fault in
-ShopLite; Sentinel never reads the fault switches, only the symptoms (D-023).
+ShopLite; Bugbane never reads the fault switches, only the symptoms (D-023).
 
-| ID | Fault | What Sentinel does |
+| ID | Fault | What Bugbane does |
 |---|---|---|
 | S1 | Memory leak in `orders`, 0.5 MB/s (the problem statement's example) | Predicts memory exhaustion minutes ahead, diagnoses `resource_exhaustion`, restarts orders automatically (T1) before the limit, verifies, resolves |
 | S2 | Traffic surge, 5× for 2 min | `traffic_surge` on the gateway, `scale_out` (T1, automatic, at most 4 replicas), verifies against the SLO |

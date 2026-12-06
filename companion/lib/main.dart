@@ -1,4 +1,4 @@
-// Sentinel companion (Flutter): incidents, approvals and health for the on-call engineer's phone.
+// Bugbane companion (Flutter): incidents, approvals and health for the on-call engineer's phone.
 // The React dashboard (dashboard/) stays the full console; this app reads and decides, it never
 // runs chaos or changes settings (D-086). Look and feel: DESIGN.md via theme.dart (D-089).
 import 'dart:async';
@@ -94,7 +94,7 @@ class _SentinelCompanionState extends State<SentinelCompanion> {
     return LiveScope(
       hub: _live,
       child: MaterialApp(
-        title: 'Sentinel',
+        title: 'Bugbane',
         debugShowCheckedModeBanner: false,
         theme: sentinelTheme(),
         themeMode: ThemeMode.dark,

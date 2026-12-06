@@ -87,7 +87,7 @@ class _IncidentList extends StatelessWidget {
     if (items.isEmpty) {
       return const EmptyView(
         'No incidents',
-        message: 'Sentinel is watching. New incidents appear here the moment they are detected.',
+        message: 'Bugbane is watching. New incidents appear here the moment they are detected.',
         icon: Icons.verified_outlined,
       );
     }

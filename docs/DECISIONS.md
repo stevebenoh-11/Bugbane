@@ -13,7 +13,7 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
 ## D-002 Solo scope (all phases)
 - **Problem:** the phase estimates add up to ~43.5 h (~40.5 h for must-haves) against a 36–48 h event, solo.
 - **Choice:** cut in this order when needed: Gemini/OpenAI providers (keep Anthropic, Mock, none, Ollama
-  only if free time) → PDF report (Markdown only) → Kubernetes adapter → Ask Sentinel chat → cost
+  only if free time) → PDF report (Markdown only) → Kubernetes adapter → Ask Bugbane chat → cost
   optimization card → Playwright e2e test → three roles (one admin user; roles stay in the JWT) →
   IsolationForest. Predictive OOM is never cut.
 - **Reason:** keeps every PDF requirement and every demo moment; drops only redundant breadth.
@@ -147,14 +147,14 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   cheating.
 - **Choice:** chaos endpoints never log that a fault was injected; only the symptoms show (the crash
   logs a generic "fatal: unrecoverable worker state"). The `shoplite_chaos_*` metrics exist for
-  `make verify-chaos` only, and **Sentinel must never read them** (enforced in Phase 2's metric allowlist).
+  `make verify-chaos` only, and **Bugbane must never read them** (enforced in Phase 2's metric allowlist).
 - **Reason:** the evaluation has to measure diagnosis, not reading the answer key.
 
 ## D-024 ShopLite containers use `restart: "no"` (Phase 1)
-- **Problem:** Docker's restart policy would heal S4 (crash) before Sentinel sees it.
-- **Choice:** ShopLite services do not restart on their own; healing is Sentinel's job. Sentinel's own
+- **Problem:** Docker's restart policy would heal S4 (crash) before Bugbane sees it.
+- **Choice:** ShopLite services do not restart on their own; healing is Bugbane's job. Bugbane's own
   services keep `unless-stopped`.
-- **Reason:** S4 must be detected and fixed by Sentinel, visibly.
+- **Reason:** S4 must be detected and fixed by Bugbane, visibly.
 
 ## D-025 Resource limits (Phase 1)
 - **Choice:** each ShopLite service gets `mem_limit: 256m`, `memswap_limit: 256m` (no swap) and
@@ -324,7 +324,7 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
 
 ## D-048 Deployment ledger (Phase 5)
 - **Choice:** at startup the running version of every managed service is recorded as an `active`,
-  `known_good` deployment. A version change seen on running containers that Sentinel did not make
+  `known_good` deployment. A version change seen on running containers that Bugbane did not make
   (e.g. `chaos.sh S3`, which still deploys through Compose, D-027) is recorded as a new `active`
   deployment with `known_good=false`; operator deploys (`POST /api/deploy`) likewise. A successful
   rollback records its target as `active` and `known_good`. Rollback targets come only from this table
@@ -376,7 +376,7 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
 - **Choice:** `scripts/chaos.sh S8` deploys payments v2 with label `sentinel.deployed_at` = now - 45 min;
   the change tracker dates the version change from that label (only ever earlier than the start
   event), so neither the 10 min heuristic nor the 30 min fallback rule calls it a recent deploy. The
-  deployment ledger still records the version when Sentinel observes it.
+  deployment ledger still records the version when Bugbane observes it.
 - **Reason:** implements D-005 without special-casing the planner or the Diagnoser.
 
 ## D-053 A recreate onto a new image drops the old image's ENV (Phase 6)
@@ -450,7 +450,7 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   they reach any prompt; instruction-like values become `[withheld: ...]`.
 
 ## D-065 Predicted exhaustion owns its incident (Phase 9)
-- **Problem:** Sentinel's own pre-emptive restart (kill + `die exit 0`) re-classified S1 incidents as
+- **Problem:** Bugbane's own pre-emptive restart (kill + `die exit 0`) re-classified S1 incidents as
   "orders crashed (exit 0)", hiding that the incident was opened, and fixed, before the limit.
 - **Choice:** a predictive anomaly decides category and title unless a crash came before it. Title:
   "{svc} memory exhaustion predicted in ~ETA"; after a real OOM or non-zero exit it says so. Anomalies
@@ -465,7 +465,7 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   replica, CPU < 5 % and memory < 30 % for 10 min, priced from `config/cost.yaml`. Recommendation only.
 - **Reason:** every number is traceable to stored rows or a config file; nothing executes from the card.
 
-## D-067 Ask Sentinel is read-only and evidence-bound (Phase 9)
+## D-067 Ask Bugbane is read-only and evidence-bound (Phase 9)
 - **Choice:** fast tier through the LLM gateway (budget, breaker, cost, schema), agent `ask`. Only
   this incident's evidence is sent (ranked by keyword overlap, quarantined items replaced, facts
   sanitized, wrapped as untrusted). Citations are filtered to existing EV ids; a suspicious question
@@ -486,7 +486,7 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   retried once), then undo the run's succeeded isolate/scale-out actions via
   `POST /api/actions/{id}/undo` (operator, policy-checked, audited), then wait for no active incident
   plus 90 s quiet. The database and KB carry over.
-- **Reason:** runs stay minutes apart and every topology change is reversed through Sentinel's own
+- **Reason:** runs stay minutes apart and every topology change is reversed through Bugbane's own
   audited path; KB carry-over is how production behaves (reported as a caveat).
 
 ## D-071 Eval modes use the runtime LLM toggle (Phase 10)
@@ -534,7 +534,7 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
   OPEN and plan-less INVESTIGATING incidents. Interrupted operator deploys and undos are re-sent;
   planner actions on closed incidents are marked failed. It waits up to 120 s for the executor and
   telemetry first, and audits `brain.resumed`.
-- **Reason:** Sentinel must survive its own crash mid-remediation without double-executing.
+- **Reason:** Bugbane must survive its own crash mid-remediation without double-executing.
 
 ## D-077 Cloud topology (Phase 11)
 - **Choice:** one VM, `docker-compose.yml` + `docker-compose.cloud.yml`. Caddy is the only container
@@ -572,7 +572,7 @@ Entries D-003 … D-014 are gaps found when analysing the build plan before Phas
 
 ## D-082 Docs quote only measured numbers (Phase 12)
 - **Choice:** timings come from PROGRESS "Verified", accuracy and cost only from EVAL_REPORT. The LLM
-  is used for investigation, RCA and Ask Sentinel; planning (D-046), reports and log summaries are
+  is used for investigation, RCA and Ask Bugbane; planning (D-046), reports and log summaries are
   deterministic, documented as a deviation from BUILD_PLAN 8.10.
 
 ## D-083 Quick start is `make up`, not `cp .env.example .env` (Phase 12)

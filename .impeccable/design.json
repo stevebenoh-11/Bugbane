@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-05T19:48:17.946487+00:00",
-  "title": "Design System: Sentinel",
+  "title": "Design System: Bugbane",
   "extensions": {
     "colorMeta": {
       "midnight-floor": {
@@ -445,7 +445,7 @@
   ],
   "narrative": {
     "northStar": "The Night-Shift Console",
-    "overview": "Sentinel looks like a control room at 3 a.m.: dark, still and orderly. Nothing competes for attention until something needs it. The resting state is a near-black floor with slate panels, hairline borders and small, dim uppercase labels. Colour is held back on purpose. When red or amber appears, it means something, and a room of judges or a tired operator sees it at once. The mood is calm, precise and quietly alarming.\n\nDensity is that of an engineer's instrument: 14px body text, tabular numerals, compact 8–16px gaps, and a fixed shell (sidebar plus top bar) that never moves when data arrives. Hierarchy comes from position, weight and tone rather than size. Only page headlines (20px) and metric readouts (24px) rise above body text. The one theme is dark, declared with `color-scheme: dark`.\n\nThe console stays out of fashion's way. No neon terminals, no marketing gradients, no rainbow chart walls. Every hue on screen does one of two jobs: it reports a state or marks the next action.",
+    "overview": "Bugbane looks like a control room at 3 a.m.: dark, still and orderly. Nothing competes for attention until something needs it. The resting state is a near-black floor with slate panels, hairline borders and small, dim uppercase labels. Colour is held back on purpose. When red or amber appears, it means something, and a room of judges or a tired operator sees it at once. The mood is calm, precise and quietly alarming.\n\nDensity is that of an engineer's instrument: 14px body text, tabular numerals, compact 8–16px gaps, and a fixed shell (sidebar plus top bar) that never moves when data arrives. Hierarchy comes from position, weight and tone rather than size. Only page headlines (20px) and metric readouts (24px) rise above body text. The one theme is dark, declared with `color-scheme: dark`.\n\nThe console stays out of fashion's way. No neon terminals, no marketing gradients, no rainbow chart walls. Every hue on screen does one of two jobs: it reports a state or marks the next action.",
     "keyCharacteristics": [
       "Near-black floor, two slate panel tones, hairline borders: depth by tone, not shadow.",
       "Colour is semantic only: blue = act/current, green = all clear, amber = standby/needs a human, red = alarm.",

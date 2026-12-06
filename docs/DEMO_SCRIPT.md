@@ -77,8 +77,8 @@ T-2 min:
 
 - **Overview**: the service health map (all green, edge thickness = traffic), KPI tiles (Services
   healthy, Open incidents, MTTD, MTTR, Auto-resolved, AI cost today). If on the cloud, show the URL.
-- Say: *"Monitoring tells you something broke. Sentinel fixes it, safely, and proves it."*
-  Sentinel is a closed loop: detect, investigate, act, verify, learn. The AI explains; a policy
+- Say: *"Monitoring tells you something broke. Bugbane fixes it, safely, and proves it."*
+  Bugbane is a closed loop: detect, investigate, act, verify, learn. The AI explains; a policy
   engine and a least-privilege executor act.
 
 ### 0:40–2:00 S1, the problem statement's scenario (live)
@@ -144,7 +144,7 @@ T-2 min:
   answers `duplicate`).
 - After the restart the LEARNING BASELINE banner may show: detector state is in memory and is
   re-learned (3 min).
-- Top bar **LLM → outage**: DEGRADED MODE banner, `/api/health` `llm: down`. Sentinel keeps
+- Top bar **LLM → outage**: DEGRADED MODE banner, `/api/health` `llm: down`. Bugbane keeps
   detecting, deciding and verifying; RCA uses the deterministic rules. Switch back to **on**.
 
 ### 6:00–6:20 Proof (talk)
@@ -157,7 +157,7 @@ T-2 min:
 ### 6:20–6:50 Built with the AdoptionLab.AI methodology (talk, 30 s)
 
 - Open the S1 incident page and point at the timeline's **PLAN / DO / STUDY / ACT** tags.
-- Say: *"We built Sentinel with the AdoptionLab.AI methodology. Every incident is one PDSA cycle:
+- Say: *"We built Bugbane with the AdoptionLab.AI methodology. Every incident is one PDSA cycle:
   Plan is the root-cause analysis and the action choice, Do is the executor, Study is the
   verifier, Act is the knowledge base that makes the next cycle better. It is people-first: the AI
   recommends, the policy decides, risky actions wait for a human, and every claim cites evidence.

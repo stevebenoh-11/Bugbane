@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Phase 9 acceptance on the live stack (BUILD_PLAN Phase 9, D-065..D-067).
 
-P1  S1: the incident is opened from the memory-trend prediction ("... predicted in ~ETA"), Sentinel
+P1  S1: the incident is opened from the memory-trend prediction ("... predicted in ~ETA"), Bugbane
     restarts orders before the limit, and the prediction ends `averted` with a positive margin; the
     category stays resource_exhaustion.
 P2  `GET /api/cost` answers with the LLM and infra sections.
-P3  Ask Sentinel on that incident: an answer whose citations are evidence of the incident (with the
+P3  Ask Bugbane on that incident: an answer whose citations are evidence of the incident (with the
     LLM disabled it must say so: `degraded: true`).
 P4  Priority: the incident list sorted by priority is in descending score order, each with a
     breakdown.

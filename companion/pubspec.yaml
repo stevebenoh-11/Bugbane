@@ -1,6 +1,6 @@
 name: sentinel_companion
 description: >-
-  Sentinel companion app (Flutter): incidents, approvals and health on a phone or in a browser.
+  Bugbane companion app (Flutter): incidents, approvals and health on a phone or in a browser.
   Talks to the brain's REST API (docs/API.md); the React dashboard stays the full console.
 publish_to: none
 version: 0.1.0

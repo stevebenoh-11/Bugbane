@@ -1,6 +1,6 @@
-# Sentinel companion (Flutter)
+# Bugbane companion (Flutter)
 
-The on-call engineer's view of Sentinel on a phone or in a browser (D-086). The React dashboard in
+The on-call engineer's view of Bugbane on a phone or in a browser (D-086). The React dashboard in
 [`dashboard/`](../dashboard/) stays the full console; this app reads and decides, and never runs
 chaos or changes settings.
 

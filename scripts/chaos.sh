@@ -13,7 +13,7 @@
 #   scripts/chaos.sh reset   clear every fault, payments back to v1, baseline traffic
 #   scripts/chaos.sh fault <service> <fault> [key=value ...]   any single fault
 #
-# Until Phase 5, deploys (S3/S8) go through `docker compose`; afterwards Sentinel's /api/deploy does it.
+# Until Phase 5, deploys (S3/S8) go through `docker compose`; afterwards Bugbane's /api/deploy does it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

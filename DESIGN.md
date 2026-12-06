@@ -1,5 +1,5 @@
 ---
-name: Sentinel
+name: Bugbane
 description: Dark ops console for an autonomous operations system — detect, understand, heal, verify, learn.
 colors:
   midnight-floor: "#0b0f17"
@@ -132,13 +132,13 @@ components:
     padding: "8px 12px"
 ---
 
-# Design System: Sentinel
+# Design System: Bugbane
 
 ## Overview
 
 **Creative North Star: "The Night-Shift Console"**
 
-Sentinel looks like a control room at 3 a.m.: dark, still and orderly. Nothing competes for
+Bugbane looks like a control room at 3 a.m.: dark, still and orderly. Nothing competes for
 attention until something needs it. The resting state is a near-black floor with slate panels,
 hairline borders and small, dim uppercase labels. Colour is held back on purpose. When red or
 amber appears, it means something, and a room of judges or a tired operator sees it at once.

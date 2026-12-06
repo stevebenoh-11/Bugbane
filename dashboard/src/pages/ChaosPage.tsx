@@ -181,7 +181,7 @@ export default function ChaosPage() {
           </div>
           <p className="muted small" style={{ marginTop: 10 }}>
             Deploys go through the executor with an operator-signed ticket and are recorded as deployment events,
-            so Sentinel can correlate them with errors.
+            so Bugbane can correlate them with errors.
           </p>
         </Card>
 

@@ -156,7 +156,7 @@ acceptance script, then verified end to end.
 **Known issues / notes:**
 - Payments' error SLO (1 %) at ~16 rps means a handful of stray 5xx in a 20 s window can open a
   (critical) incident; ShopLite has no background errors today, so S9 is unaffected.
-- Sentinel's own restarts (Phase 5) will look like container stops/downs to detection; Phase 5 must
+- Bugbane's own restarts (Phase 5) will look like container stops/downs to detection; Phase 5 must
   suppress anomalies caused by its own actions.
 - The engine's state is in memory: a brain restart re-learns the baseline (3 min) and closes open
   anomalies; full resume is Phase 11.
@@ -424,7 +424,7 @@ the WebSocket `security.quarantine` event is not published (the page refreshes o
 ~ETA"), `exhausts_at` on anomalies, incident `prediction` block (active / averted / exhausted / cleared,
 pre-empting action, margin), pre-emptive restart rationale, countdown panel and Overview banner (D-065);
 priority score with a per-component tooltip in every list; `GET /api/cost` + Overview cost card from
-recorded LLM calls and `config/cost.yaml` (D-066); Ask Sentinel `POST /api/incidents/{id}/ask`,
+recorded LLM calls and `config/cost.yaml` (D-066); Ask Bugbane `POST /api/incidents/{id}/ask`,
 read-only, evidence-bound, citations filtered to real EV ids, deterministic fallback (D-067). The
 Kubernetes stretch was not built.
 
@@ -435,7 +435,7 @@ Kubernetes stretch was not built.
     pre-emptively, RESOLVED, category `resource_exhaustion`, prediction **averted** with a 253 s
     margin before the limit.
   - P2: `/api/cost` answers (LLM disabled: $0 spent; no idle replicas to scale in).
-  - P3: Ask Sentinel on INC-0023: fallback answer, `degraded: true` (reason `disabled`), citations
+  - P3: Ask Bugbane on INC-0023: fallback answer, `degraded: true` (reason `disabled`), citations
     EV-0366/EV-0367, both evidence of the incident.
   - P4: incidents sorted by priority, every one with a breakdown.
 
@@ -474,7 +474,7 @@ port, automatic HTTPS, `SENTINEL_ENV=cloud`; D-077), `deploy/Caddyfile`, `script
     **once** on the executor; incident RESOLVED; one `brain.resumed` entry; 99 s.
   - K2: LLM set to `broken` → S4 → INC-0025 RESOLVED on the deterministic fallback
     (`degraded_mode`, 0 tokens); provider restored.
-  - K3: health ok, every Sentinel container `unless-stopped` and healthy.
+  - K3: health ok, every Bugbane container `unless-stopped` and healthy.
 
 **Known issues / not done:** the public cloud run (HTTPS URL, S1/S3 on the VM) needs the user's VM:
 `make deploy HOST=ubuntu@<ip>` (see `docs/CLOUD_DEPLOYMENT.md`); the LLM toggle is not persisted; a
@@ -568,6 +568,6 @@ redesign).
 six sizes with no overflow; companion image rebuilt.
 
 **Known issues:** the Playwright companion spec was not run here (no browser can start in this WSL
-environment: missing libnspr4); app icons are still the Flutter template (Sentinel has no mark yet;
+environment: missing libnspr4); app icons are still the Flutter template (Bugbane has no mark yet;
 the dashboard favicon is the Vite logo).
 

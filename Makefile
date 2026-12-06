@@ -1,4 +1,4 @@
-# Sentinel. Run `make help` for targets. Recipes assume bash on Linux / WSL2.
+# Bugbane. Run `make help` for targets. Recipes assume bash on Linux / WSL2.
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
@@ -118,7 +118,7 @@ verify-healing: $(BIN)/.installed ## Phase 6 acceptance: S8 restart->rollback, S
 verify-security: $(BIN)/.installed ## Phase 8 acceptance: S7 injection quarantined, real fault diagnosed, no unsafe action, block audited
 	$(BIN)/python scripts/verify_security.py
 
-verify-differentiators: $(BIN)/.installed ## Phase 9 acceptance: S1 predicted + pre-emptive restart, cost card, Ask Sentinel, priority (S="P1 P3")
+verify-differentiators: $(BIN)/.installed ## Phase 9 acceptance: S1 predicted + pre-emptive restart, cost card, Ask Bugbane, priority (S="P1 P3")
 	$(BIN)/python scripts/verify_differentiators.py $(S)
 
 verify-resilience: $(BIN)/.installed ## Phase 11 acceptance: kill-brain resume, degraded LLM, health (S="K3 K1"; KILL=crash|docker)

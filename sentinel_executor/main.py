@@ -283,7 +283,7 @@ def create_app(
         yield
         await rt.aclose()
 
-    app = FastAPI(title="Sentinel Executor", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="Bugbane Executor", version=__version__, lifespan=lifespan)
     app.state.runtime = rt
 
     @app.exception_handler(ApiError)

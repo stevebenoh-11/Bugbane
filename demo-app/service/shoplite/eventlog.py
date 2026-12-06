@@ -2,7 +2,7 @@
 
 Fields: ts, level, service, version, trace_id, msg, route, status, latency_ms, target.
 
-Every line also increments `log_messages_total{level}`: log volume is a signal Sentinel can watch.
+Every line also increments `log_messages_total{level}`: log volume is a signal Bugbane can watch.
 """
 
 import json

@@ -1,7 +1,7 @@
 # Third-party components and AI tools
 
 Hackathon rule (problem statement §7): every third-party component, model API, external service
-and AI development tool used by or for Project Sentinel is listed here. Exact versions are pinned
+and AI development tool used by or for Project Bugbane is listed here. Exact versions are pinned
 in the lock files: [sentinel_brain/requirements.lock](../sentinel_brain/requirements.lock),
 [sentinel_executor/requirements.lock](../sentinel_executor/requirements.lock),
 [demo-app/service/requirements.lock](../demo-app/service/requirements.lock),
@@ -19,15 +19,15 @@ project. ShopLite imitates no real product.
 
 | Tool | How it was used | Terms |
 |---|---|---|
-| **AdoptionLab.AI** methodology (adoptionlabai.learnworlds.com) | Human-centred AI adoption training programme (PDSA cycle, people-first, governed pilots, GenAI belts) applied to how Sentinel is explained and rolled out: [ADOPTION.md](ADOPTION.md), the PDSA tags on the incident timeline. No software, API or SDK of theirs is used or shipped. | Course terms |
+| **AdoptionLab.AI** methodology (adoptionlabai.learnworlds.com) | Human-centred AI adoption training programme (PDSA cycle, people-first, governed pilots, GenAI belts) applied to how Bugbane is explained and rolled out: [ADOPTION.md](ADOPTION.md), the PDSA tags on the incident timeline. No software, API or SDK of theirs is used or shipped. | Course terms |
 
 ## 2. Model APIs and external services (runtime)
 
 | Service | Used for | When |
 |---|---|---|
-| **Anthropic Claude API** (`claude-sonnet-5-5` RCA tier, `claude-haiku-5-5` fast tier by default; models set in `.env`) | Investigator tool loop, Diagnoser RCA, Ask Sentinel ([AI_IMPLEMENTATION.md](AI_IMPLEMENTATION.md)) | Only when `ANTHROPIC_API_KEY` is set and `LLM_PROVIDER=anthropic`; sanitized incident evidence is sent |
-| **Google Gemini API** (optional; `gemini-3.8-flash` for both tiers by default, via the OpenAI-compatible endpoint, D-090) | Alternative LLM provider for the Investigator, Diagnoser and Ask Sentinel | Only when `GEMINI_API_KEY` is set and `LLM_PROVIDER=gemini`; sanitized incident evidence is sent (Gemini API terms) |
-| **Groq API** (optional; `openai/gpt-oss-120b` RCA, `openai/gpt-oss-20b` fast by default, OpenAI-compatible endpoint, D-091) | Alternative LLM provider for the Investigator, Diagnoser and Ask Sentinel | Only when `GROQ_API_KEY` is set and `LLM_PROVIDER=groq`; sanitized incident evidence is sent (Groq API terms) |
+| **Anthropic Claude API** (`claude-sonnet-5-5` RCA tier, `claude-haiku-5-5` fast tier by default; models set in `.env`) | Investigator tool loop, Diagnoser RCA, Ask Bugbane ([AI_IMPLEMENTATION.md](AI_IMPLEMENTATION.md)) | Only when `ANTHROPIC_API_KEY` is set and `LLM_PROVIDER=anthropic`; sanitized incident evidence is sent |
+| **Google Gemini API** (optional; `gemini-3.8-flash` for both tiers by default, via the OpenAI-compatible endpoint, D-090) | Alternative LLM provider for the Investigator, Diagnoser and Ask Bugbane | Only when `GEMINI_API_KEY` is set and `LLM_PROVIDER=gemini`; sanitized incident evidence is sent (Gemini API terms) |
+| **Groq API** (optional; `openai/gpt-oss-120b` RCA, `openai/gpt-oss-20b` fast by default, OpenAI-compatible endpoint, D-091) | Alternative LLM provider for the Investigator, Diagnoser and Ask Bugbane | Only when `GROQ_API_KEY` is set and `LLM_PROVIDER=groq`; sanitized incident evidence is sent (Groq API terms) |
 | **Ollama** (optional, local models) | Alternative LLM provider, data stays on the machine | `LLM_PROVIDER=ollama` |
 | **Let's Encrypt** (ACME, via Caddy) | TLS certificate for the cloud URL | Cloud deployment only |
 | **sslip.io** (wildcard DNS: `<ip>.sslip.io` resolves to `<ip>`) | Public name for the cloud VM when no domain is configured | Cloud deployment only |

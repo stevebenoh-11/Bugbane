@@ -9,4 +9,4 @@ Confirm:
 3. Do the new error messages name a setting, host or credential?
 
 Typical remediation: roll back to the previous configuration/deployment (needs approval); escalate
-to the owner if the configuration source is outside Sentinel's control.
+to the owner if the configuration source is outside Bugbane's control.

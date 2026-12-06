@@ -134,7 +134,7 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
             _ => e.message,
           });
     } catch (e) {
-      setState(() => _error = 'Can’t reach Sentinel, so nothing was recorded. Check the connection and try again.');
+      setState(() => _error = 'Can’t reach Bugbane, so nothing was recorded. Check the connection and try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

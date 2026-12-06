@@ -1,6 +1,6 @@
 """Minimal read-only Docker Engine API client (through the docker-socket-proxy).
 
-Only GET requests are ever issued: Sentinel's brain observes, the executor acts (BUILD_PLAN).
+Only GET requests are ever issued: Bugbane's brain observes, the executor acts (BUILD_PLAN).
 """
 
 from __future__ import annotations

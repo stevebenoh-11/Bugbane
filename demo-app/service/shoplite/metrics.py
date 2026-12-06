@@ -1,7 +1,7 @@
 """Prometheus metrics. One registry per app instance, so tests can build many apps side by side.
 
-Sentinel reads these through Prometheus. The `shoplite_chaos_*` families exist only for the
-verification scripts and the eval harness: Sentinel's detectors must never use them (D-023).
+Bugbane reads these through Prometheus. The `shoplite_chaos_*` families exist only for the
+verification scripts and the eval harness: Bugbane's detectors must never use them (D-023).
 """
 
 from dataclasses import dataclass

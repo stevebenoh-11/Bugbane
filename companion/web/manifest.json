@@ -1,11 +1,11 @@
 {
-    "name": "Sentinel Companion",
-    "short_name": "Sentinel",
+    "name": "Bugbane Companion",
+    "short_name": "Bugbane",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0B0F17",
     "theme_color": "#0B0F17",
-    "description": "Sentinel companion: incidents, approvals and health.",
+    "description": "Bugbane companion: incidents, approvals and health.",
     "prefer_related_applications": false,
     "icons": [
         {

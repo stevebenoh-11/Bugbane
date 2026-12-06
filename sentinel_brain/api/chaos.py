@@ -238,7 +238,7 @@ def _now() -> datetime:
 @router.post("/reset", response_model=ResetOut)
 async def reset(state: StateDep, user: OperatorDep, lab: LabDep) -> ResetOut:
     """Clear every fault, baseline traffic, payments back to v1 (best effort, per-step report).
-    A crashed service stays `unreachable` here until Sentinel (or `make reset`) restarts it."""
+    A crashed service stays `unreachable` here until Bugbane (or `make reset`) restarts it."""
     require_active(lab)
     report = await lab.reset(
         user=user.username,

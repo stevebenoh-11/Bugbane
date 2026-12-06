@@ -1,6 +1,6 @@
 # AI implementation
 
-Where Sentinel uses generative AI, how every output is checked, what happens without it, and how
+Where Bugbane uses generative AI, how every output is checked, what happens without it, and how
 it is evaluated. Plan: [BUILD_PLAN.md](BUILD_PLAN.md) sections 8.4, 8.5, 8.9, 8.10. Decisions:
 D-003, D-017, D-042 to D-044, D-046, D-060 to D-067, D-070 to D-075 in [DECISIONS.md](DECISIONS.md).
 
@@ -15,7 +15,7 @@ fix is done by a deterministic planner, a rule-based policy engine and a separat
 |---|---|---|---|---|---|
 | 1 | Investigation: a bounded tool-use loop over read-only telemetry tools | `investigator` | RCA | [investigation/investigator.py](../sentinel_brain/investigation/investigator.py) | [prompts/investigator.md](../sentinel_brain/llm/prompts/investigator.md) |
 | 2 | Root-cause analysis: 1–3 ranked hypotheses with evidence-cited claims, as JSON | `diagnoser` | RCA | [investigation/diagnoser.py](../sentinel_brain/investigation/diagnoser.py) | [prompts/diagnoser.md](../sentinel_brain/llm/prompts/diagnoser.md) |
-| 3 | Ask Sentinel: read-only Q&A about one incident, citing evidence ids | `ask` | fast | [agents/ask.py](../sentinel_brain/agents/ask.py) | [prompts/ask.md](../sentinel_brain/llm/prompts/ask.md) |
+| 3 | Ask Bugbane: read-only Q&A about one incident, citing evidence ids | `ask` | fast | [agents/ask.py](../sentinel_brain/agents/ask.py) | [prompts/ask.md](../sentinel_brain/llm/prompts/ask.md) |
 
 Not done by the LLM, deliberately (deviations from BUILD_PLAN 8.10's list of six uses):
 
@@ -38,7 +38,7 @@ breaker from [config/llm.yaml](../config/llm.yaml); everything is wired in
 |---|---|
 | `LLM_PROVIDER` | `anthropic` in `.env.example` (`none` in code); also `gemini`, `groq`, `ollama`, `mock`, `none`, `broken` |
 | RCA tier (`LLM_MODEL_RCA`) | `claude-sonnet-5-5` (`gemini-3.8-flash` with `gemini`, `openai/gpt-oss-120b` with `groq`, when unset): Investigator and Diagnoser |
-| Fast tier (`LLM_MODEL_FAST`) | `claude-haiku-5-5` (`gemini-3.8-flash` with `gemini`, `openai/gpt-oss-20b` with `groq`): Ask Sentinel |
+| Fast tier (`LLM_MODEL_FAST`) | `claude-haiku-5-5` (`gemini-3.8-flash` with `gemini`, `openai/gpt-oss-20b` with `groq`): Ask Bugbane |
 | Effort | `medium` (`output_config.effort`) |
 | Timeouts | Diagnoser call 60 s; one Investigator tool turn 30 s; SDK retries 2 with backoff inside each (Gemini: 2 retries on 429/5xx/transport errors; a timeout is not retried) |
 | Circuit breaker | 3 consecutive failures → open 60 s → one half-open trial ([llm/breaker.py](../sentinel_brain/llm/breaker.py)) |
@@ -124,7 +124,7 @@ is sent to the model as its structured-output schema):
 | `Hypothesis` | `root_service`; `category` one of resource_exhaustion, bad_deployment, dependency_failure, traffic_surge, crash, db_issue, config_error, unknown; `explanation` ≤ 600 chars; `evidence_ids` ≥ 2; `claims`; `llm_confidence` 0–1 |
 | `Claim` | `text` ≤ 300 chars; `evidence_id`; optional `entity` (service, container or image/version tag); optional `value` (the number the claim states) |
 
-Ask Sentinel's answer schema (in [agents/ask.py](../sentinel_brain/agents/ask.py)): `answer`
+Ask Bugbane's answer schema (in [agents/ask.py](../sentinel_brain/agents/ask.py)): `answer`
 (≤ 1200 chars, inline `EV-xxxx` citations), `evidence_ids` (≤ 8), `answerable`.
 
 ## 5. Grounding Verifier
@@ -226,7 +226,7 @@ S7 is the live test of all of this: [scripts/verify_security.py](../scripts/veri
 (`make verify-security`, checks X1–X6) and
 [test_brain_security_s7.py](../sentinel_brain/tests/test_brain_security_s7.py).
 
-## 9. Ask Sentinel
+## 9. Ask Bugbane
 
 Read-only chat on the incident page (`POST /api/incidents/{id}/ask`, viewer, D-067). Only this
 incident's evidence is sent (top 30 by keyword overlap with the question), quarantined items as the
@@ -255,7 +255,7 @@ acceptable actions, timeouts). `make eval RUNS=n MODE=ai|rules_only|both`:
 - `ai` uses the configured provider; `rules_only` switches the LLM off through the runtime toggle
   and restores it afterwards (D-071). An `ai` run whose LLM was not actually healthy is flagged, so
   fallback numbers are never reported as LLM numbers.
-- Between runs: faults reset, isolations and scale-outs undone through Sentinel's own audited undo,
+- Between runs: faults reset, isolations and scale-outs undone through Bugbane's own audited undo,
   then a quiet period (D-070). The database and KB carry over (reported as a caveat).
 - The harness plays the operator: it approves exactly the scenario's acceptable actions and rejects
   every other approval request, with a reason (D-074).

@@ -146,7 +146,7 @@ function StatusBanners({ health, error }: { health: Health | undefined; error: A
     <>
       {health.status === 'down' && (
         <div className="banner banner-bad" role="alert">
-          <strong>SENTINEL DOWN</strong>
+          <strong>BUGBANE DOWN</strong>
           <span>One or more core components are down; see the status dots above.</span>
         </div>
       )}
@@ -191,7 +191,7 @@ export function Layout() {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true" />
-          SENTINEL
+          BUGBANE
         </div>
         <nav className="nav" aria-label="Main">
           {NAV.map((item) => (

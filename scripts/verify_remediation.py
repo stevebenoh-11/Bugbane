@@ -58,7 +58,7 @@ def chaos(*args: str, check: bool = True) -> None:
 
 
 def reset() -> None:
-    """Clear faults; retried once (a container Sentinel is restarting can fail compose --wait)."""
+    """Clear faults; retried once (a container Bugbane is restarting can fail compose --wait)."""
     try:
         chaos("reset")
     except subprocess.SubprocessError:

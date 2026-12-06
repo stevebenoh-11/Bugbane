@@ -260,7 +260,7 @@ def test_self_cleared_incident_is_not_a_fix() -> None:
     d = detail(1, "gateway", "traffic_surge", actions=[], verifications=[])
     m = measure_run(sc("S2"), obs("S2", new_incidents=[summary(1, "gateway")], primary=d))
     assert m.final_state == "RESOLVED" and m.self_cleared and m.resolved_by is None
-    assert m.auto_resolved is False and m.mttr_s is None  # not credited to Sentinel
+    assert m.auto_resolved is False and m.mttr_s is None  # not credited to Bugbane
     assert not m.checks["resolved_by_acceptable_action"]
     assert not m.passed
 

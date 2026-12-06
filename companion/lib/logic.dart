@@ -165,6 +165,6 @@ String loadErrorText(Object error, {int? status}) {
   if (code == 401) return 'Your session ended. Sign in again.';
   if (code == 403) return 'Your role cannot see this.';
   if (code == 404) return 'Not found. It may have been removed.';
-  if (code != null && code >= 500) return 'Sentinel reported an error. Retrying.';
-  return 'Can’t reach Sentinel. Check the connection; retrying.';
+  if (code != null && code >= 500) return 'Bugbane reported an error. Retrying.';
+  return 'Can’t reach Bugbane. Check the connection; retrying.';
 }

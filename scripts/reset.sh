@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Return the whole stack to a clean state: containers, networks and every volume (Sentinel DB,
+# Return the whole stack to a clean state: containers, networks and every volume (Bugbane DB,
 # shop DB, Prometheus). ShopLite comes back on v1 with no faults. Phase 10 calls this between runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."

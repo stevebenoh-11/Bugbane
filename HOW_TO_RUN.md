@@ -1,4 +1,4 @@
-# How to run Project Sentinel
+# How to run Project Bugbane
 
 Step by step, from the submission zip to a self-healing incident on screen. Total time: about
 15 minutes, most of it the first image build.
@@ -13,7 +13,7 @@ Step by step, from the submission zip to a self-healing incident on screen. Tota
 | About **10 GB free disk** and 8 GB RAM | The Flutter build image for the companion app is about 7 GB; the running stack uses under 1 GB of RAM |
 | Free local ports **3000, 3001, 8000, 8080, 9090** | Or change them in `.env`, see [Troubleshooting](#6-troubleshooting) |
 
-An LLM API key is **optional**. Without one, Sentinel runs its deterministic root-cause analysis
+An LLM API key is **optional**. Without one, Bugbane runs its deterministic root-cause analysis
 and shows a DEGRADED MODE banner; detection, remediation and verification work the same.
 
 ## 2. Unpack
@@ -63,13 +63,13 @@ grep ^ADMIN_PASSWORD .env
 The same login works in both apps. To see the companion as on a phone, open it in Chrome or Edge,
 press F12, then Ctrl+Shift+M.
 
-Wait until the **LEARNING BASELINE** banner disappears (about 3 minutes): Sentinel first learns
+Wait until the **LEARNING BASELINE** banner disappears (about 3 minutes): Bugbane first learns
 what normal traffic looks like.
 
 ## 5. See it work
 
 Open **Chaos Lab** in the dashboard and inject a scenario (or run `make chaos S=S4` in the
-terminal). Then watch **Incidents**: Sentinel detects the fault, finds the root cause with evidence,
+terminal). Then watch **Incidents**: Bugbane detects the fault, finds the root cause with evidence,
 fixes it through its executor, verifies the fix and resolves the incident. Good first picks:
 
 | Scenario | What happens |
@@ -103,7 +103,7 @@ Edit `.env`, set one provider and its key, then run `make up` again:
 
 With a working key the DEGRADED MODE banner goes away (the companion's Health tab shows the
 `llm` component; http://127.0.0.1:8000/api/health shows it too). Spending stops at
-`LLM_DAILY_BUDGET_USD` (default 5), after which Sentinel falls back to the deterministic analysis.
+`LLM_DAILY_BUDGET_USD` (default 5), after which Bugbane falls back to the deterministic analysis.
 
 ## 6. Troubleshooting
 
@@ -113,7 +113,7 @@ With a working key the DEGRADED MODE banner goes away (the companion's Health ta
 | `Permission denied` on `./scripts/...` | `chmod +x scripts/*.sh` |
 | A port is already in use | In `.env`, uncomment and change `DASHBOARD_PORT`, `COMPANION_PORT`, `BRAIN_PORT`, `GATEWAY_PORT` or `PROMETHEUS_PORT`, then `make up`. Open the apps on the new ports |
 | The executor keeps restarting | `.env` still has `change-me`: delete `.env` and run `make up` again (a new one is generated) |
-| Sentinel sees no containers, or actions fail | `DOCKER_SOCKET_GID` in `.env` must be the group of the Docker socket: `1001` on Docker Desktop; on native Linux use `stat -c %g /var/run/docker.sock` |
+| Bugbane sees no containers, or actions fail | `DOCKER_SOCKET_GID` in `.env` must be the group of the Docker socket: `1001` on Docker Desktop; on native Linux use `stat -c %g /var/run/docker.sock` |
 | Forgot the password | `grep ^ADMIN_PASSWORD .env` |
 | Anything else | `make logs S=sentinel-brain` (or another service name from `make ps`) |
 
@@ -130,7 +130,7 @@ then `make test` and `make lint`; `make companion-test` runs the Flutter app's t
 
 ## More
 
-- [README.md](README.md): what Sentinel is, architecture, all make targets, honest limits.
+- [README.md](README.md): what Bugbane is, architecture, all make targets, honest limits.
 - [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md): the 7-minute demo, click by click.
 - [docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md): deploy to one cloud VM with HTTPS
   (`make deploy HOST=ubuntu@<vm-ip>`).

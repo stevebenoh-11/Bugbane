@@ -1,4 +1,4 @@
-# Sentinel cloud edge (docker-compose.cloud.yml, D-077).
+# Bugbane cloud edge (docker-compose.cloud.yml, D-077).
 # Caddy gets and renews a Let's Encrypt certificate for SENTINEL_DOMAIN by itself (HTTP-01 on :80,
 # TLS-ALPN on :443) and redirects HTTP to HTTPS. No domain? Use <public-ip>.sslip.io, which resolves
 # to that IP, so the certificate still issues. /companion/ goes to the Flutter companion's nginx

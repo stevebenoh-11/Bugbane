@@ -14,11 +14,11 @@ on native iOS or Android design language (decision D-086, confirmed during init)
 
 **Primary: the TRIVORA 2026 judges.** They watch a rehearsed 7-minute live demo
 (`docs/DEMO_SCRIPT.md`, BUILD_PLAN §11), often on a projector or shared screen. They have a few
-seconds per screen to see that Sentinel detected the problem, understood it, acted safely and proved
+seconds per screen to see that Bugbane detected the problem, understood it, acted safely and proved
 the fix. Design decisions favour what reads at a glance from across a room and what lets the
 presenter tell the story S1 → S5 → S8 → S7 → resilience → evaluation without a terminal.
 
-**Narrative persona: the on-call SRE/operator.** Sentinel is pitched as their tool. It watches a
+**Narrative persona: the on-call SRE/operator.** Bugbane is pitched as their tool. It watches a
 microservice system, raises one incident instead of a pile of alerts, explains the root cause with
 evidence and asks them to approve risky actions. The dashboard must stay credible as a real
 operator's console. The companion app is this persona's phone view: incidents, the PDSA timeline,
@@ -29,7 +29,7 @@ Per D-002 there is in practice one seeded admin user.
 
 ## Product Purpose
 
-Sentinel is an AI-powered autonomous operations system. It closes the loop that monitoring
+Bugbane is an AI-powered autonomous operations system. It closes the loop that monitoring
 tools leave open: **detect → investigate → act → verify → learn**. It watches metrics, logs and
 container events. It detects anomalies with explainable statistics and groups related alerts into
 one incident. It finds the root cause with an LLM whose every claim is checked against stored
@@ -37,7 +37,7 @@ evidence. It fixes the problem only through catalog actions, verifies the fix ag
 remembers what worked.
 
 Success means two things. A full scenario run (S1 at minimum) can be followed from the UI alone,
-and a judge leaves believing the tagline: "Monitoring tells you something broke. Sentinel fixes
+and a judge leaves believing the tagline: "Monitoring tells you something broke. Bugbane fixes
 it — safely — and proves it."
 
 ## Positioning
@@ -56,7 +56,7 @@ product could not truthfully claim:
   human approval with a reason. T3 is forbidden.
 - **Telemetry is untrusted:** injected log text is sanitised and quarantined, and S7 shows the
   attack being blocked live.
-- **Degrades instead of failing:** with no LLM, Sentinel runs a deterministic RCA and shows a
+- **Degrades instead of failing:** with no LLM, Bugbane runs a deterministic RCA and shows a
   DEGRADED MODE banner.
 - **Proof:** a built-in eval harness measures AI against a rules-only baseline. A tamper-evident,
   hash-chained audit log records every step.
@@ -89,13 +89,13 @@ product could not truthfully claim:
   confidence, action plan, risk tier (T1/T2/T3), approval, verification, knowledge base
   (fingerprint), quarantine, DEGRADED MODE, autonomy mode, blast radius, PDSA.
 - **Scope cuts in order** (D-002): Gemini/OpenAI providers → PDF report → Kubernetes adapter →
-  Ask Sentinel chat → cost card → Playwright test → three roles → IsolationForest. Predictive OOM is
+  Ask Bugbane chat → cost card → Playwright test → three roles → IsolationForest. Predictive OOM is
   never cut.
 
 ## Brand Commitments
 
-- **Name:** Sentinel (Project Sentinel). The monitored demo app is "ShopLite".
-- **Tagline and close:** "Monitoring tells you something broke. Sentinel fixes it — safely — and
+- **Name:** Bugbane (Project Bugbane). The monitored demo app is "ShopLite".
+- **Tagline and close:** "Monitoring tells you something broke. Bugbane fixes it — safely — and
   proves it." / "Detect. Understand. Heal. Verify. Learn."
 - **Binding visual constraint from the build plan:** a dark ops-console theme with consistent
   severity colours.

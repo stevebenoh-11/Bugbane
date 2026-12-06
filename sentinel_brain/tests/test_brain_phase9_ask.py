@@ -1,4 +1,4 @@
-"""Phase 9 item 4: Ask Sentinel (D-067), both paths.
+"""Phase 9 item 4: Ask Bugbane (D-067), both paths.
 
 LLM path through the real `LLMClient` (fake provider): tier `fast`, cost + `llm_calls` record,
 schema validation, only existing EV ids cited, quarantined evidence never sent raw.
@@ -213,7 +213,7 @@ async def test_llm_prompt_never_contains_quarantined_content() -> None:
     assert "EV-0003 kind=log quarantined=true" in text
     assert "<untrusted_telemetry" in text and "<question>" in text
     assert call["schema"] == AskLLMAnswer.model_json_schema()
-    assert "Ask Sentinel" in call["system"]
+    assert "Ask Bugbane" in call["system"]
 
 
 async def test_llm_answer_without_valid_citation_is_not_answerable() -> None:

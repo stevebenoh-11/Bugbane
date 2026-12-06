@@ -1,4 +1,4 @@
-# Sentinel companion (Flutter web): build with the pinned Flutter image, serve with unprivileged
+# Bugbane companion (Flutter web): build with the pinned Flutter image, serve with unprivileged
 # nginx (non-root, port 8080), like the dashboard. Renderer and fonts are bundled, no CDN.
 # The app lives under /companion/ both here and in the cloud, where Caddy routes
 # https://<domain>/companion/ to this container and everything else to the dashboard (D-088).

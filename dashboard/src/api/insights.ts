@@ -1,5 +1,5 @@
 // Phase 9 API objects (docs/API.md): open anomalies with predicted exhaustion, the cost card
-// (`GET /api/cost`) and Ask Sentinel (`POST /api/incidents/{id}/ask`). Kept apart from types.ts so
+// (`GET /api/cost`) and Ask Bugbane (`POST /api/incidents/{id}/ask`). Kept apart from types.ts so
 // the list-page contract stays untouched.
 
 export interface AnomalyItem {

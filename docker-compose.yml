@@ -1,5 +1,5 @@
-# Sentinel local stack.
-#   sentinelnet: Sentinel's own services (brain, executor, db, socket proxy) + Prometheus
+# Bugbane local stack.
+#   sentinelnet: Bugbane's own services (brain, executor, db, socket proxy) + Prometheus
 #   shopnet:     the monitored ShopLite app (+ Prometheus and the executor, which sit on both)
 # ShopLite images (shoplite:v1, shoplite:v2) are built by scripts/build_images.sh (`make images`).
 # Phase 7 adds the dashboard.
@@ -18,7 +18,7 @@ x-logging: &logging
     max-file: "3"
 
 # Every ShopLite role: same image, role from SERVICE_NAME. restart "no" on purpose: a crash stays
-# visible until Sentinel restarts the service (D-024). Limits make OOM and CPU saturation real (D-025).
+# visible until Bugbane restarts the service (D-024). Limits make OOM and CPU saturation real (D-025).
 x-shoplite: &shoplite
   pull_policy: never
   mem_limit: 256m
@@ -40,8 +40,8 @@ x-shoplite-env: &shoplite-env
 x-shop-db-dsn: &shop-db-dsn postgresql://shop:${SHOP_DB_PASSWORD}@shop-db:5432/shop
 
 services:
-  # ------------------------------------------------------------------ Sentinel
-  # Sentinel's own containers have fixed names (the resilience demo runs `docker kill sentinel-brain`).
+  # ------------------------------------------------------------------ Bugbane
+  # Bugbane's own containers have fixed names (the resilience demo runs `docker kill sentinel-brain`).
   # ShopLite services must NOT set container_name: scale_out needs several replicas.
   sentinel-db:
     image: postgres:16.16-alpine
